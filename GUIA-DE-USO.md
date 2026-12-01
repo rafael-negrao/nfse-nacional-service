@@ -134,14 +134,14 @@ mvn clean install            # 197 testes, ~10 s, sem rede
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-service</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
 </dependency>
 
 <!-- só se for gerar o PDF; traz OpenPDF e ZXing -->
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
 </dependency>
 ```
 
@@ -473,9 +473,14 @@ nota (sigilo fiscal).
 
 - `competencia` (em `identificacao`) é a data do fato gerador; **não pode ser posterior** à emissão
   (`E0015`);
-- `dhEmi` é o instante da construção, no **horário de Brasília**, independente do fuso da JVM;
-  sobrescreva com `.dataHoraEmissao(OffsetDateTime)` se precisar. Data futura é rejeitada
-  (`E0008`).
+- `dhEmi` é o instante da construção **menos 60 segundos** (1.1.0), no **horário de Brasília**,
+  independente do fuso da JVM; sobrescreva com `.dataHoraEmissao(OffsetDateTime)` se precisar. Data
+  futura é rejeitada (`E0008`) — e a Sefin a vê como futura quando o relógio dela está uma fração de
+  segundo atrás do nosso e a DPS chega no mesmo segundo em que foi montada (MCamas, 30/11/2026, com o
+  servidor em NTP). O recuo nunca passa da meia-noite: no primeiro minuto do dia, `dhEmi` fica em
+  00:00:00, para a competência de hoje não ficar posterior à emissão (`E0015`). Ajuste com
+  `-Dnfse.nacional.atraso-emissao=PT30S`, `nfse.nacional.atraso-emissao=30s` (autoconfiguração) ou
+  `DataHoraFiscal.definirAtrasoEmissao(Duration)`; zero volta à hora exata.
 
 ### Valores
 
@@ -498,7 +503,7 @@ chamada**, com o nome do método e o código da regra.
 | `ambiente(TipoAmbiente)` | `tpAmb` | obrigatório |
 | `municipioEmissor(ibge)` | `cLocEmi` | município **do cadastro do emitente**; compõe o Id (`E0004`) |
 | `identificacao(serie, numero, competencia)` | `serie`, `nDPS`, `dCompet` | obrigatório |
-| `dataHoraEmissao(OffsetDateTime)` | `dhEmi` | padrão: agora, em Brasília |
+| `dataHoraEmissao(OffsetDateTime)` | `dhEmi` | padrão: agora menos 60 s, em Brasília |
 | `versaoAplicativo(String)` | `verAplic` | padrão `adelfo-nfse-1.0.0`; máx. 20 caracteres |
 | `emitidaPeloPrestador()` | `tpEmit=1` | **o único aceito hoje** |
 | `emitidaPeloTomador(motivo)` / `emitidaPeloIntermediario(motivo)` | `tpEmit=2/3` | existem no leiaute; **a Sefin recusa com `E9996`** |
@@ -1100,7 +1105,7 @@ NFS-e, **sem rede e sem certificado**, no leiaute da NT 008 v1.02 (Anexo I).
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.0.0</version>
+    <version>1.1.0</version>
 </dependency>
 ```
 
@@ -1295,7 +1300,7 @@ Sefin valida tudo e devolve **todos** os apontamentos de uma vez — corrija tod
 | `E0625` | alíquota informada para ME/EPP no SN sem retenção | retire `aliquota` |
 | `E9996` | emissão pelo tomador/intermediário | use `emitidaPeloPrestador()` |
 | `E0006` | `tpAmb` diferente do ambiente | mesmo `TipoAmbiente` no builder e no request |
-| `E0008` / `E0015` | `dhEmi` futura / competência posterior à emissão | |
+| `E0008` / `E0015` | `dhEmi` futura / competência posterior à emissão | a 1.1.0 recua a `dhEmi` 60 s (relógio da Sefin atrás do nosso) |
 | `E1300` / `E1297` | alíquota > 5% / alíquota efetiva < 2% | |
 | `E0822`–`E0824`, `E0827` | prazo, valor, tomador ou tributo recolhido no cancelamento | regra do município |
 | `E2401` | chave não encontrada | |

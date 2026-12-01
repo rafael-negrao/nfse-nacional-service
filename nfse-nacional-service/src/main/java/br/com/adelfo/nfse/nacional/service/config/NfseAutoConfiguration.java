@@ -2,6 +2,7 @@ package br.com.adelfo.nfse.nacional.service.config;
 
 import br.com.adelfo.nfse.nacional.client.CertificadoDigital;
 import br.com.adelfo.nfse.nacional.client.NfseHttpClient;
+import br.com.adelfo.nfse.nacional.service.DataHoraFiscal;
 import br.com.adelfo.nfse.nacional.service.NfseService;
 import br.com.adelfo.nfse.nacional.service.NfseServiceImpl;
 import br.com.adelfo.nfse.nacional.service.ParametrosMunicipaisService;
@@ -36,7 +37,8 @@ public class NfseAutoConfiguration {
 
     @Bean
     @ConditionalOnMissingBean(NfseService.class)
-    public NfseService nfseService(CertificadoDigital certificado, NfseHttpClient httpClient) {
+    public NfseService nfseService(CertificadoDigital certificado, NfseHttpClient httpClient, NfseProperties properties) {
+        DataHoraFiscal.definirAtrasoEmissao(properties.getAtrasoEmissao());
         return new NfseServiceImpl(certificado, httpClient);
     }
 

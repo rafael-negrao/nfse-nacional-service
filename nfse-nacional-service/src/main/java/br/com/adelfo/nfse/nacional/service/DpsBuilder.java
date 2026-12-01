@@ -107,7 +107,8 @@ public final class DpsBuilder {
     private String serie;
     private String nDps;
     private LocalDate competencia;
-    private OffsetDateTime dhEmissao = DataHoraFiscal.agora();
+    /** Um pouco no passado ({@link DataHoraFiscal#agoraParaEmissao()}): a Sefin recusa dhEmi à frente do relógio dela. */
+    private OffsetDateTime dhEmissao = DataHoraFiscal.agoraParaEmissao();
     private String municipioEmissor;
     private String tpEmit = "1";
     private String cMotivoEmisTI;
@@ -213,7 +214,10 @@ public final class DpsBuilder {
         return this;
     }
 
-    /** Sobrescreve a data/hora de emissão; por padrão é o instante da construção. */
+    /**
+     * Sobrescreve a data/hora de emissão; por padrão é o instante da construção menos o
+     * {@linkplain DataHoraFiscal#atrasoEmissao() atraso de emissão}. Data futura a Sefin recusa ({@code E0008}).
+     */
     public DpsBuilder dataHoraEmissao(OffsetDateTime dhEmi) {
         this.dhEmissao = dhEmi;
         return this;
