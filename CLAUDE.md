@@ -109,7 +109,8 @@ constava antes desta tabela, ficou superada). A Prefeitura mantém o sistema pr�
 consulta e emissão retroativa de fatos geradores até 31/10/2026. Comaho e Adelfo, ambas do
 Simples, passam a emitir pelo Emissor Nacional em novembro.
 
-**Mas produção só aceita o leiaute da NT 009 em 01/12/2026.** Em 28/10/2026 a DPS do perfil Comaho
+**Mas produção estava no leiaute de fevereiro — e seguiu nele depois de 01/12/2026** (ver
+"Produção não trocou de leiaute" abaixo). Em 28/10/2026 a DPS do perfil Comaho
 foi validada contra o pacote anterior (`Schemas/1.01`) e recusada — `finNFSe` na raiz da `infDPS` e
 `cNBS` antes de `xDescServ`. Desde 04/11/2026 `build(LeiauteDps.FEVEREIRO_2026)` converte a DPS para
 esse pacote; falta a primeira nota aceita pela Sefin para confirmar.
@@ -734,18 +735,28 @@ Mudanças que afetam a biblioteca: `finNFSe` sai de `IBSCBS` e vira **obrigatór
 `IBSCBS/valores/trib`, com `gIBSCBS` opcional; `cIndOp` opcional; `imovel` reestruturado;
 CNPJ alfanumérico; `xNome` do tomador opcional; `TSDesc*` recusam texto só de espaços.
 
-**Cronograma:** produção restrita desde ~21/10/2026; **produção em 01/12/2026**, segundo o
-comunicado do CGNFS-e (até lá, produção segue o leiaute da NT 004 v2.0). Uma issue no GitHub dizia
-03/11/2026 — vale o comunicado. A NT 009 tem mais releases: a próxima, prevista para 30/10/2026,
-move `indDest`/`dest` para a raiz da `infDPS`. **Este pacote ainda os tem em `IBSCBS`.** Quando o
-`E1235` voltar, compare com o pacote mais recente da mesma página.
+**Cronograma:** produção restrita desde ~21/10/2026. A NT 009 saiu em releases — R1 em 20/10,
+**R2 em 24/11 (move `indDest`/`dest` para a raiz da `infDPS`)** e R3 em 08/12/2026 em produção
+restrita, com a versão do leiaute subindo para **1.02**. **Este pacote é o da R1 e ainda os tem em
+`IBSCBS`**: provavelmente já não passa na produção restrita (a última emissão validada lá foi em
+04/11). Compilar o pacote de 08/12 é o próximo passo.
+
+**Produção não trocou de leiaute na mesma rota** (confirmado em 30/12/2026). O comunicado falava em
+01/12; o que houve, em 08/12/2026, foi uma **rota nova**: `https://sefin.nfse.gov.br/v2/` aceita a
+NT 009 1.02 (R1–R3), com as mesmas rotas da Swagger, e `/SefinNacional` **segue só na 1.01 de
+fevereiro**, sem data de desligamento ("será divulgada oportunamente em nova Nota Técnica"). O ADN
+também tem `/v2`. A 1.1.0 trocava produção para `NT009_OUTUBRO_2026` em 01/12 e mandava para
+`/SefinNacional`: a MCamas recebeu **`E1235` em 01 e 03/12/2026** no SGA, que desde 03/12 fixa
+`FEVEREIRO_2026` por property própria. **Na 1.1.1 `vigente` devolve `FEVEREIRO_2026` em produção
+para qualquer data**, e `INICIO_NT009_EM_PRODUCAO` ficou `@Deprecated(forRemoval)` — removê-la é
+MAJOR. A unidade de mudança é a **release** (rota + XSD), não a NT nem a data.
 
 ### Leiaute de fevereiro — gerado por conversão (`LeiauteDps`)
 
-Produção valida o pacote **`NFSe-ESQUEMAS_XSD-v1.01-20260209`** até 30/11/2026.
-`DpsBuilder.build(LeiauteDps.FEVEREIRO_2026)` monta a DPS na NT 009 e a converte em DOM, antes da
-assinatura (`ConversorLeiauteFevereiro2026`); `LeiauteDps.vigente(ambiente, data)` escolhe pela
-data, com a troca de 01/12 numa constante só. Não se gerou um segundo pacote JAXB: o `DpsBuilder`
+Produção (`/SefinNacional`) valida o pacote **`NFSe-ESQUEMAS_XSD-v1.01-20260209`**, sem data de
+desligamento. `DpsBuilder.build(LeiauteDps.FEVEREIRO_2026)` monta a DPS na NT 009 e a converte em
+DOM, antes da assinatura (`ConversorLeiauteFevereiro2026`); `LeiauteDps.vigente(ambiente, data)`
+escolhe pelo ambiente. Não se gerou um segundo pacote JAXB: o `DpsBuilder`
 tem ~1.350 linhas sobre as classes da NT 009, e a diferença real é pequena.
 
 - **Só `tiposComplexos` e `tiposSimples` diferem** entre os pacotes — `DPS_v1.01.xsd` e os XSDs de
@@ -770,8 +781,9 @@ tem ~1.350 linhas sobre as classes da NT 009, e a diferença real é pequena.
   segurança no `@AfterAll`, e o convênio só é impresso — não barra o envio. Em 04/11/2026 a receita da Comaho foi gerada, assinada com o
   certificado dela e conferida localmente (XSD de fevereiro, assinatura íntegra, sem prefixo). As
   regras de negócio de fevereiro não foram relidas — o `ANEXO_I` em `doc/anexos/` é o de 20/10.
-- `NfseDecisaoJudicialBuilder` só gera NT 009. Depois de 01/12/2026, `FEVEREIRO_2026`, o conversor e
-  a pasta `fevereiro-2026/` podem sair.
+- `NfseDecisaoJudicialBuilder` só gera NT 009. `FEVEREIRO_2026`, o conversor e a pasta
+  `fevereiro-2026/` só podem sair quando a 1.01 for desligada em `/SefinNacional` e a biblioteca
+  falar com a `/v2`.
 
 O `xjc` recebe **só os schemas raiz** (`DPS`, `NFSe`, `evento`, `pedRegEvento`); os `tipos*` entram
 via `xs:include` (mesmo targetNamespace). Listá-los explicitamente causa erro de definição

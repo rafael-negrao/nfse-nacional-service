@@ -29,11 +29,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Converte a DPS da NT 009 (a que o JAXB gera) para o leiaute de fevereiro/2026, o que produção
- * aceita até 30/11/2026. Ver {@link LeiauteDps}.
+ * Converte a DPS da NT 009 (a que o JAXB gera) para o leiaute de fevereiro/2026, o único que a rota
+ * de produção usada pela biblioteca ({@code /SefinNacional}) aceita. Ver {@link LeiauteDps}.
  *
  * <p>Converter em vez de gerar: o {@link DpsBuilder} é escrito sobre as classes JAXB da NT 009, e
- * duplicá-lo para um leiaute que sai de cena em 01/12/2026 custaria mais que a diferença entre os
+ * duplicá-lo para um leiaute que vai sair de cena custaria mais que a diferença entre os
  * dois. Na DPS sem ajuste de base de cálculo e sem imóvel, a diferença é de posição:
  * <ul>
  *   <li>{@code finNFSe} — na NT 009, obrigatório na raiz da {@code infDPS}; em fevereiro, primeiro
@@ -114,8 +114,8 @@ final class ConversorLeiauteFevereiro2026 {
 
     private static IllegalStateException semEquivalente(String oQue, String porque) {
         return new IllegalStateException(oQue + " não tem equivalente no leiaute de fevereiro/2026 ("
-                + porque + "). Emita no leiaute NT009_OUTUBRO_2026 a partir de "
-                + LeiauteDps.INICIO_NT009_EM_PRODUCAO + ", ou pelo Emissor Nacional");
+                + porque + "). Em produção, emita pelo Emissor Nacional: a biblioteca ainda não envia"
+                + " para a rota /v2, a da NT 009");
     }
 
     private static void moverFinalidade(Element infDps, Element ibsCbs) {
