@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Valida as manifestações contra o XSD oficial {@code pedRegEvento_v1.01.xsd}.
+ * Valida as manifestações contra o XSD oficial {@code pedRegEvento_v1.02.xsd}.
  */
 class ManifestacaoTest {
 
@@ -23,7 +23,7 @@ class ManifestacaoTest {
     private static final String CNPJ = "12345678000195";
 
     private static void validar(String xml) throws Exception {
-        assertEquals(List.of(), ValidacaoXsd.erros("pedRegEvento_v1.01.xsd", xml),
+        assertEquals(List.of(), ValidacaoXsd.erros("pedRegEvento_v1.02.xsd", xml),
                 "XML deve ser válido no XSD oficial");
     }
 

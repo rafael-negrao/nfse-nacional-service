@@ -47,8 +47,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  *       {@code GUIA-DE-USO}, seção 9, que passaram em 28/10/2026 — se algo se perdeu, é aqui que
  *       aparece;</li>
  *   <li><b>produção</b>: prova de que a biblioteca emite. Sai no leiaute de fevereiro
- *       ({@link LeiauteDps#vigente}), o único que {@code /SefinNacional} aceita e que não tem outro
- *       ambiente onde ser testado.</li>
+ *       ({@link LeiauteDps#vigente}), pela rota {@code /SefinNacional}, que não tem outro ambiente
+ *       onde ser testado; com {@code -Dnfse.leiaute=NT009_DEZEMBRO_2026}, na 1.02 pela rota
+ *       {@code /v2}.</li>
  * </ul>
  *
  * <p>Passos: emitir → consultar por chave → cancelar → consultar o evento na
@@ -146,7 +147,11 @@ class ComahoEmiteParaMcamasIT {
     @BeforeAll
     static void setup() throws Exception {
         ambiente = CertificadoDeTeste.ambiente();
-        leiaute = LeiauteDps.vigente(ambiente, DataHoraFiscal.hoje());
+        // -Dnfse.leiaute=NT009_DEZEMBRO_2026 em produção exercita a rota /v2; sem ele, o padrão.
+        String leiauteEscolhido = System.getProperty("nfse.leiaute");
+        leiaute = leiauteEscolhido != null
+                ? LeiauteDps.valueOf(leiauteEscolhido)
+                : LeiauteDps.vigente(ambiente, DataHoraFiscal.hoje());
         String escolhido = System.getProperty("nfse.prestador", COMAHO.pasta());
         if (MCAMAS.pasta().equalsIgnoreCase(escolhido)) {
             prestador = MCAMAS;
@@ -164,7 +169,9 @@ class ComahoEmiteParaMcamasIT {
                 "Teste ignorado: o certificado é de " + emitente + ", e o prestador escolhido é " + prestador.nome());
 
         httpClient = new NfseHttpClient(certificado, Duration.ofSeconds(15), Duration.ofSeconds(60));
-        service = new NfseServiceImpl(certificado, httpClient);
+        // A mesma escolha para emissão, cancelamento e consultas — a rota é a do leiaute.
+        LeiauteDps leiauteDoCiclo = leiaute;
+        service = new NfseServiceImpl(certificado, httpClient, amb -> leiauteDoCiclo);
 
         System.out.println("[setup] Ambiente : " + ambiente + " (tpAmb=" + ambiente.getCodigo() + ")");
         System.out.println("[setup] Leiaute  : " + leiaute);
@@ -277,7 +284,7 @@ class ComahoEmiteParaMcamasIT {
         System.out.println("=== NFS-e emitida: " + chaveAcesso + " ===");
         System.out.println(xmlNfse);
 
-        assertTrue(chaveAcesso.matches("[0-9]{50}"), "chave fora do formato: " + chaveAcesso);
+        assertTrue(chaveAcesso.matches(Documentos.PADRAO_CHAVE_ACESSO), "chave fora do formato: " + chaveAcesso);
         assertTrue(chaveAcesso.substring(9, 23).equals(prestador.cnpj()), "a chave deve trazer o CNPJ do prestador");
         assertTrue(xmlNfse.contains("<tpAmb>" + ambiente.getCodigo() + "</tpAmb>"),
                 "a nota deve ter sido gerada em " + ambiente);

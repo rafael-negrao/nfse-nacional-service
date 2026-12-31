@@ -200,11 +200,13 @@ public final class ConteudoDanfse {
     }
 
     /**
-     * Destinatário da operação, do grupo IBS/CBS. {@link #destinatarioEhOTomador()} cobre o
-     * {@code indDest = 0}, que imprime a mensagem da Nota 3 em vez do bloco.
+     * Destinatário da operação: na raiz da {@code infDPS} na versão 1.02, dentro do grupo IBS/CBS
+     * antes dela. {@link #destinatarioEhOTomador()} cobre o {@code indDest = 0}, que imprime a
+     * mensagem da Nota 3 em vez do bloco.
      */
     public Pessoa destinatario() {
-        return pessoa(DPS + "IBSCBS/dest/");
+        Pessoa naRaiz = pessoa(DPS + "dest/");
+        return naRaiz != null ? naRaiz : pessoa(DPS + "IBSCBS/dest/");
     }
 
     public boolean destinatarioEhOTomador() {

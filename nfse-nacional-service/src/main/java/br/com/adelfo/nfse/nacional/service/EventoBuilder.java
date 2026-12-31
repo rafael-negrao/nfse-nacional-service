@@ -25,8 +25,12 @@ import java.time.format.DateTimeFormatter;
  */
 public final class EventoBuilder {
 
-    /** Versão do leiaute — TVerNFSe aceita apenas "1.00" ou "1.01". */
-    public static final String VERSAO_LEIAUTE = "1.01";
+    /**
+     * Versão do leiaute compilado (1.02), a dos métodos sem {@link LeiauteDps}. O pedido de evento é
+     * igual nas duas versões; muda só o atributo, e cada rota só aceita o seu — ver
+     * {@code TipoAmbiente.getUrlSefinNacional(String)}.
+     */
+    public static final String VERSAO_LEIAUTE = DpsBuilder.VERSAO_LEIAUTE;
 
     /** Identificação do aplicativo emissor, gravada em verAplic (máx. 20 caracteres). */
     public static final String VER_APLIC = "adelfo-nfse-1.0.0";
@@ -43,6 +47,11 @@ public final class EventoBuilder {
     private EventoBuilder() {
     }
 
+    private static String versao(LeiauteDps leiaute) {
+        if (leiaute == null) throw new IllegalArgumentException("leiaute é obrigatório");
+        return leiaute.versao();
+    }
+
     /**
      * XML (não assinado) do pedido de registro do evento de cancelamento.
      *
@@ -50,6 +59,14 @@ public final class EventoBuilder {
      *              fachada, que conhece o certificado; ver {@code E0812} em CancelamentoRequest
      */
     public static String cancelamento(CancelamentoRequest request, String autor) {
+        return cancelamento(request, autor, LeiauteDps.maisRecente());
+    }
+
+    /**
+     * Idem, na versão do leiaute indicado — a da rota que vai receber o pedido. Em produção,
+     * {@link LeiauteDps#FEVEREIRO_2026} declara {@code 1.01} e vai para {@code /SefinNacional}.
+     */
+    public static String cancelamento(CancelamentoRequest request, String autor, LeiauteDps leiaute) {
         TE101101 cancelamento = new TE101101();
         cancelamento.setXDesc(XDESC_CANCELAMENTO);
         cancelamento.setCMotivo(request.codigoMotivo());
@@ -65,7 +82,7 @@ public final class EventoBuilder {
         info.setE101101(cancelamento);
 
         TCPedRegEvt pedido = new TCPedRegEvt();
-        pedido.setVersao(VERSAO_LEIAUTE);
+        pedido.setVersao(versao(leiaute));
         pedido.setInfPedReg(info);
 
         return serializar(pedido);
@@ -81,6 +98,11 @@ public final class EventoBuilder {
      * @param autor inscrição federal já resolvida; ver {@code E0812} e {@code E0813}
      */
     public static String manifestacao(ManifestacaoRequest request, String autor) {
+        return manifestacao(request, autor, LeiauteDps.maisRecente());
+    }
+
+    /** Idem, na versão do leiaute indicado; ver {@link #cancelamento(CancelamentoRequest, String, LeiauteDps)}. */
+    public static String manifestacao(ManifestacaoRequest request, String autor, LeiauteDps leiaute) {
         TCInfPedReg info = new TCInfPedReg();
         info.setId(idPedidoRegistroEvento(request.chaveAcesso(), request.tipo().getCodigo()));
         info.setTpAmb(request.ambiente().getCodigo());
@@ -91,7 +113,7 @@ public final class EventoBuilder {
         aplicarManifestacao(info, request);
 
         TCPedRegEvt pedido = new TCPedRegEvt();
-        pedido.setVersao(VERSAO_LEIAUTE);
+        pedido.setVersao(versao(leiaute));
         pedido.setInfPedReg(info);
 
         return serializar(pedido);

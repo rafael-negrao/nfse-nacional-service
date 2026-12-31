@@ -99,7 +99,7 @@ class NfseServicosIT {
         System.out.println("chaveAcesso: " + chaveAcesso);
 
         assertEquals(50, chaveAcesso.length());
-        assertTrue(chaveAcesso.matches("[0-9]{50}"), "chave fora do formato: " + chaveAcesso);
+        assertTrue(chaveAcesso.matches(Documentos.PADRAO_CHAVE_ACESSO), "chave fora do formato: " + chaveAcesso);
     }
 
     @Test

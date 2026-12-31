@@ -342,7 +342,7 @@ class EmitirECancelarNfseIT {
         System.out.println("chaveAcesso: " + chaveAcesso);
 
         assertNotNull(chaveAcesso, "a emissão síncrona deve devolver a chave de acesso");
-        assertTrue(chaveAcesso.matches("[0-9]{50}"), "chave fora do formato: " + chaveAcesso);
+        assertTrue(chaveAcesso.matches(Documentos.PADRAO_CHAVE_ACESSO), "chave fora do formato: " + chaveAcesso);
         // Produção restrita gera com ambGer=2; a referência, de produção, tem 1 nessa posição.
         assertEquals("2", chaveAcesso.substring(7, 8),
                 "a nota deve ter sido gerada no ambiente de produção restrita");

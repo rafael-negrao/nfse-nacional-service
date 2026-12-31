@@ -9,8 +9,8 @@ Biblioteca Java para **emitir, consultar e cancelar NFS-e** no **Sistema Naciona
 
 ## Estado
 
-Esqueleto montado e compilando: os três módulos existem, o JAXB gera 117 classes dos XSDs oficiais
-v1.01, e o fluxo de assinatura/GZip/Base64/HTTP está implementado.
+Esqueleto montado e compilando: os três módulos existem, o JAXB gera 125 classes dos XSDs oficiais
+1.02 (pacote de 08/12/2026; ver "Catálogo de leiautes"), e o fluxo de assinatura/GZip/Base64/HTTP está implementado.
 
 **Consultas validadas contra a Sefin em produção restrita** (`SefinNacional_1.6.0`): mTLS,
 `GET /dps/{id}`, `GET /nfse/{chave}` e a tradução das rejeições. Ver `ConsultasSefinIT`.
@@ -539,15 +539,17 @@ por diante.
 admitem letras nas posições da inscrição federal. `Documentos.cnpj(...)` aceita letras (normaliza
 para maiúsculas), confere o DV alfanumérico e exige os dois últimos caracteres numéricos.
 
-Duas ressalvas:
+**A chave de acesso tem letras em dois trechos na 1.02** — `TSChaveNFSe` =
+`[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]`:
 
-- **`TSChaveNFSe` está errado no XSD.** Diz `[0-9]{6}([0-9A-Z]{14})[0-9]{30}` — letras nas posições
-  7 a 20, que é o padrão da chave da **NF-e** (cUF 2 + AAMM 4 + CNPJ 14). Na chave da NFS-e o CNPJ
-  ocupa as posições **10 a 23** (cMun 7 + ambGer 1 + tpInsc 1 vêm antes), como o próprio `TSIdNFSe`
-  (`NFS[0-9]{9}[0-9A-Z]{14}[0-9]{27}`) confirma. `Documentos.chaveAcesso` segue o leiaute da chave.
-- **O DV da chave com letras não está confirmado.** `digitoVerificadorChaveAcesso` usa
-  `ASCII − 48`, por analogia com o CNPJ e com a regra que a NF-e adotou; nenhuma chave real com
-  letras foi conferida.
+- posições **10 a 23**, a inscrição federal (cMun 7 + ambGer 1 + tpInsc 1 vêm antes). O pacote de
+  20/10 trazia o pattern da chave da NF-e (letras em 7 a 20); a 1.02 corrigiu;
+- posições **46 a 49**, o fim do código numérico. **A Sefin já as preenche com letras**: a primeira
+  nota na 1.02 (produção restrita, 31/12/2026) veio `…0000011DUZ1`, e `Documentos.chaveAcesso`, que
+  só aceitava dígitos ali, derrubou a consulta e o cancelamento logo depois de emitir. Guarde chave
+  como texto. `Documentos.PADRAO_CHAVE_ACESSO` é o pattern.
+
+**O DV com letras está confirmado** contra essa chave real: `ASCII − 48`, módulo 11, DV 1.
 
 ### Tabelas de domínio geradas dos anexos
 
@@ -711,62 +713,77 @@ endpoint não se espalhe pelo código.
 
 | Ambiente | `tpAmb` | Sefin Nacional | ADN |
 |---|---|---|---|
-| `PRODUCAO_RESTRITA` | 2 | `https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional` | `https://adn.producaorestrita.nfse.gov.br` |
-| `PRODUCAO` | 1 | `https://sefin.nfse.gov.br/SefinNacional` | `https://adn.nfse.gov.br` |
+| `PRODUCAO_RESTRITA` | 2 | `https://sefin.producaorestrita.nfse.gov.br/API/SefinNacional` (só 1.02) | `https://adn.producaorestrita.nfse.gov.br` |
+| `PRODUCAO` | 1 | `https://sefin.nfse.gov.br/SefinNacional` (1.01) e `https://sefin.nfse.gov.br/v2` (1.02) | `https://adn.nfse.gov.br` |
 
 ## Schemas
 
 Pacote oficial em `doc/schemas-oficiais/` (zips originais preservados em `doc/`). Os XSDs
 efetivamente compilados estão em `nfse-nacional-schemas/src/main/resources/xsd/`.
 
-### Leiaute da NT 009/2026 — o que está compilado
+### Catálogo de leiautes — o que está compilado e quem escolhe (1.2.0)
 
-Desde 27/10/2026 a biblioteca compila o pacote **`NFSe-ESQUEMAS_XSD-PRODREST-v1.01-20261020`**, da
-página "Documentação Técnica (Homologação/testes)" do gov.br — em `doc/schemas-oficiais/Schemas/
-1.01-prodrest-20261020/`. O de fevereiro continua em `Schemas/1.01/`.
+Desde 31/12/2026 a biblioteca compila o pacote **`NFSe-ESQUEMAS_XSD-PRODREST-v1.02-20261208`**
+(NT 009 releases 1 a 3), em `doc/schemas-oficiais/Schemas/1.02-prodrest-20261208/`, com o zip e os
+Anexos I (10/12) e II (08/12) da 1.02 em `doc/`. O de 20/10 (`1.01-prodrest-20261020/`) e o de
+fevereiro (`1.01/`) seguem em `doc/` para referência; o de fevereiro também em
+`nfse-nacional-schemas/.../xsd/fevereiro-2026/`, só para validação (DPS **e** pedido de evento 1.01).
 
-**Os arquivos continuam se chamando `v1.01`, mas o conteúdo mudou** (`tiposComplexos` e
-`tiposSimples`; os demais são idênticos). Não confie no número da versão para saber qual pacote a
-Sefin usa: a resposta é o `E1235`. Foi assim que a mudança apareceu — a DPS de fevereiro voltava
-`invalid child element 'cLocEmi' … expected: 'cMotivoEmisTI, finNFSe'`.
+**Produção tem duas rotas desde 08/12/2026**, e a unidade de mudança é a **release** (rota + XSD),
+não a NT nem a data:
 
-Mudanças que afetam a biblioteca: `finNFSe` sai de `IBSCBS` e vira **obrigatório na raiz da
-`infDPS`**; `vDedRed` + `gReeRepRes` → `valores/vAjusteBC`; `CST`/`cClassTrib` sobem para
-`IBSCBS/valores/trib`, com `gIBSCBS` opcional; `cIndOp` opcional; `imovel` reestruturado;
-CNPJ alfanumérico; `xNome` do tomador opcional; `TSDesc*` recusam texto só de espaços.
+| `LeiauteDps` | `versao` | Produção | Produção restrita |
+|---|---|---|---|
+| `FEVEREIRO_2026` | 1.01 | `/SefinNacional` — emitido 04/11/2026; SGA desde 03/12 | sem rota |
+| `NT009_DEZEMBRO_2026` | 1.02 | `https://sefin.nfse.gov.br/v2` — **não exercitado** | rota única — **5/5 em 31/12/2026** |
+| `NT009_OUTUBRO_2026` | — | `@Deprecated(forRemoval)`: gera o mesmo que `NT009_DEZEMBRO_2026` | — |
 
-**Cronograma:** produção restrita desde ~21/10/2026. A NT 009 saiu em releases — R1 em 20/10,
-**R2 em 24/11 (move `indDest`/`dest` para a raiz da `infDPS`)** e R3 em 08/12/2026 em produção
-restrita, com a versão do leiaute subindo para **1.02**. **Este pacote é o da R1 e ainda os tem em
-`IBSCBS`**: provavelmente já não passa na produção restrita (a última emissão validada lá foi em
-04/11). Compilar o pacote de 08/12 é o próximo passo.
+- **A emissão segue o `versao` do XML** (`TipoAmbiente.getUrlSefinNacional(versao)`); eventos e
+  consultas seguem a `ConfiguracaoLeiaute` do ambiente, e o pedido de evento sai na versão dela.
+- **`ConfiguracaoLeiaute`** é o ponto de decisão da aplicação: `@Bean` próprio (tela/banco, lido a
+  cada operação) ou as properties `nfse.nacional.leiaute-producao` / `-producao-restrita` — o mesmo
+  nome que o SGA já usava com `@Value`. **Produção sem configuração falha na primeira operação** com
+  a instrução (decisão do usuário: não há padrão silencioso — foi ele que deu `E1235` em 01/12).
+  Não dá para falhar no startup: a biblioteca não sabe se a aplicação vai operar em produção.
+  Produção restrita usa `LeiauteDps.maisRecente()`. Leiaute que o ambiente não aceita é recusado
+  na criação da configuração.
+- `LeiauteDps.vigente(...)` e `ConfiguracaoLeiaute.padrao()` (o do construtor de 2 argumentos do
+  `NfseServiceImpl`): fevereiro em produção, o mais recente em produção restrita.
+- Acrescentar leiaute ao catálogo = MINOR; remover = MAJOR. Próximo previsto: release 4 da NT 009
+  (Simples: `cAtvSN`, `regApIBSCBSSN`), ainda fora de qualquer XSD publicado.
 
-**Produção não trocou de leiaute na mesma rota** (confirmado em 30/12/2026). O comunicado falava em
-01/12; o que houve, em 08/12/2026, foi uma **rota nova**: `https://sefin.nfse.gov.br/v2/` aceita a
-NT 009 1.02 (R1–R3), com as mesmas rotas da Swagger, e `/SefinNacional` **segue só na 1.01 de
-fevereiro**, sem data de desligamento ("será divulgada oportunamente em nova Nota Técnica"). O ADN
-também tem `/v2`. A 1.1.0 trocava produção para `NT009_OUTUBRO_2026` em 01/12 e mandava para
-`/SefinNacional`: a MCamas recebeu **`E1235` em 01 e 03/12/2026** no SGA, que desde 03/12 fixa
-`FEVEREIRO_2026` por property própria. **Na 1.1.1 `vigente` devolve `FEVEREIRO_2026` em produção
-para qualquer data**, e `INICIO_NT009_EM_PRODUCAO` ficou `@Deprecated(forRemoval)` — removê-la é
-MAJOR. A unidade de mudança é a **release** (rota + XSD), não a NT nem a data.
+**Mudanças 1.01 → 1.02 que afetam a biblioteca:** `indDest` **1-1 na raiz da `infDPS`, em toda
+DPS** (o `DpsBuilder` põe `0` sem grupo IBS/CBS; `E0908` proíbe `dest` com `0`), e `indDest`/`dest`
+saíram do `IBSCBS` — o `IbsCbsBuilder` continua recebendo-os, o `DpsBuilder` os posiciona;
+`TVerNFSe` só `1.02`; **chave de acesso com letras nas posições 46 a 49** (ver "CNPJ
+alfanumérico"); `trib` opcional; grupos novos `condominios` e `emitRepres`; comércio exterior
+perde `vServMoeda`/`nDI`/`nRE` (a biblioteca não o usa). O JAXB passou de 117 para 125 classes.
+A Sefin de produção restrita responde `SefinNacional_1.8.0`.
+
+**Histórico do defeito de 01/12/2026.** O comunicado anunciava a NT 009 em produção em 01/12; o que
+houve, em 08/12, foi a rota `/v2` ao lado da `/SefinNacional`, que **segue só na 1.01**, sem data de
+desligamento ("será divulgada oportunamente em nova Nota Técnica"; adequação recomendada até
+01/01/2027). A 1.1.0 trocava produção para a NT 009 em 01/12 e mandava para `/SefinNacional`: a
+MCamas recebeu **`E1235` em 01 e 03/12/2026** no SGA. A 1.1.1 fixou fevereiro em produção. O ADN
+também tem `/v2`; a biblioteca segue na rota sem versão do ADN, que continua respondendo.
 
 ### Leiaute de fevereiro — gerado por conversão (`LeiauteDps`)
 
 Produção (`/SefinNacional`) valida o pacote **`NFSe-ESQUEMAS_XSD-v1.01-20260209`**, sem data de
-desligamento. `DpsBuilder.build(LeiauteDps.FEVEREIRO_2026)` monta a DPS na NT 009 e a converte em
-DOM, antes da assinatura (`ConversorLeiauteFevereiro2026`); `LeiauteDps.vigente(ambiente, data)`
-escolhe pelo ambiente. Não se gerou um segundo pacote JAXB: o `DpsBuilder`
-tem ~1.350 linhas sobre as classes da NT 009, e a diferença real é pequena.
+desligamento. `DpsBuilder.build(LeiauteDps.FEVEREIRO_2026)` monta a DPS na 1.02 e a converte em
+DOM, antes da assinatura (`ConversorLeiauteFevereiro2026`). Não se gerou um segundo pacote JAXB: o
+`DpsBuilder` tem ~1.380 linhas sobre as classes compiladas, e a diferença real é pequena.
 
-- **Só `tiposComplexos` e `tiposSimples` diferem** entre os pacotes — `DPS_v1.01.xsd` e os XSDs de
-  evento são idênticos, então o cancelamento não muda.
+- O pedido de evento é igual nas duas versões; muda só o atributo `versao` — e cada rota só aceita
+  o seu. `EventoBuilder.cancelamento(..., LeiauteDps)` escolhe.
 - Na DPS sem ajuste de BC e sem imóvel a diferença é **de posição**: `finNFSe` sai da raiz (vai para
   o 1º filho do `IBSCBS`, ou some se não houver o grupo — em fevereiro ele só existe lá);
+  `indDest`/`dest` voltam para o `IBSCBS`, antes de `valores` (ou somem sem o grupo);
   `cNBS`/`cIntContrib` vão para depois de `xDescServ`; `CST`/`cClassTrib` descem para
-  `IBSCBS/valores/trib/gIBSCBS`.
+  `IBSCBS/valores/trib/gIBSCBS`; `versao` vira `1.01`.
 - **Recusado** por não ter equivalente: `vAjusteBC` (eram `vDedRed`/`gReeRepRes`), `imovel`
-  (refeito), `bensMoveis` (não existia), `IBSCBS` sem `cIndOp` (era obrigatório).
+  (refeito), `bensMoveis` e `condominios` (não existiam), `dest` sem `IBSCBS`, `IBSCBS` sem
+  `cIndOp` (era obrigatório).
 - O XML convertido é **validado no XSD de fevereiro em todo `build`**, a partir de cópias em
   `nfse-nacional-schemas/src/main/resources/xsd/fevereiro-2026/` (só validação, fora do `xjc`). É o
   XSD que barra tomador sem `xNome` e CNPJ com letras, e a mensagem cita `E1235`.
@@ -781,9 +798,8 @@ tem ~1.350 linhas sobre as classes da NT 009, e a diferença real é pequena.
   segurança no `@AfterAll`, e o convênio só é impresso — não barra o envio. Em 04/11/2026 a receita da Comaho foi gerada, assinada com o
   certificado dela e conferida localmente (XSD de fevereiro, assinatura íntegra, sem prefixo). As
   regras de negócio de fevereiro não foram relidas — o `ANEXO_I` em `doc/anexos/` é o de 20/10.
-- `NfseDecisaoJudicialBuilder` só gera NT 009. `FEVEREIRO_2026`, o conversor e a pasta
-  `fevereiro-2026/` só podem sair quando a 1.01 for desligada em `/SefinNacional` e a biblioteca
-  falar com a `/v2`.
+- `NfseDecisaoJudicialBuilder` só gera a 1.02. `FEVEREIRO_2026`, o conversor e a pasta
+  `fevereiro-2026/` só podem sair quando a 1.01 for desligada em `/SefinNacional` (MAJOR).
 
 O `xjc` recebe **só os schemas raiz** (`DPS`, `NFSe`, `evento`, `pedRegEvento`); os `tipos*` entram
 via `xs:include` (mesmo targetNamespace). Listá-los explicitamente causa erro de definição
@@ -841,7 +857,7 @@ Xerces falha de forma intermitente quando o módulo de schemas entra como jar.
 Java 21 e Maven 3.8+ (o Maven local já roda em 21 por padrão).
 
 ```bash
-mvn clean install              # build completo (213 testes), instala em ~/.m2
+mvn clean install              # build completo (236 testes), instala em ~/.m2
 TZ=UTC mvn clean install       # o servidor roda em UTC; rode assim antes de um deploy
 mvn clean install -DskipTests  # só empacota
 mvn clean compile              # regenera o JAXB do nfse-nacional-schemas

@@ -33,16 +33,27 @@ import java.util.List;
  */
 final class ValidacaoXsd {
 
-    /** Conjunto completo de XSDs do pacote oficial v1.01 que o módulo de schemas publica. */
+    /**
+     * Conjunto completo de XSDs do pacote oficial 1.02 que o módulo de schemas publica, e o de
+     * fevereiro/2026 (1.01) na subpasta {@code fevereiro-2026/} — o que vai à rota
+     * {@code /SefinNacional} de produção.
+     */
     private static final List<String> XSDS = List.of(
-            "DPS_v1.01.xsd",
-            "NFSe_v1.01.xsd",
-            "evento_v1.01.xsd",
-            "pedRegEvento_v1.01.xsd",
-            "tiposComplexos_v1.01.xsd",
-            "tiposEventos_v1.01.xsd",
-            "tiposSimples_v1.01.xsd",
-            "xmldsig-core-schema.xsd");
+            "DPS_v1.02.xsd",
+            "NFSe_v1.02.xsd",
+            "evento_v1.02.xsd",
+            "pedRegEvento_v1.02.xsd",
+            "tiposComplexos_v1.02.xsd",
+            "tiposEventos_v1.02.xsd",
+            "tiposSimples_v1.02.xsd",
+            "xmldsig-core-schema.xsd",
+            "fevereiro-2026/DPS_v1.01.xsd",
+            "fevereiro-2026/evento_v1.01.xsd",
+            "fevereiro-2026/pedRegEvento_v1.01.xsd",
+            "fevereiro-2026/tiposComplexos_v1.01.xsd",
+            "fevereiro-2026/tiposEventos_v1.01.xsd",
+            "fevereiro-2026/tiposSimples_v1.01.xsd",
+            "fevereiro-2026/xmldsig-core-schema.xsd");
 
     private static Path diretorio;
 
@@ -97,6 +108,7 @@ final class ValidacaoXsd {
                     throw new IllegalStateException("XSD ausente no classpath: /xsd/" + nome);
                 }
                 Path arquivo = destino.resolve(nome);
+                Files.createDirectories(arquivo.getParent());
                 Files.copy(in, arquivo, StandardCopyOption.REPLACE_EXISTING);
                 arquivo.toFile().deleteOnExit();
             }

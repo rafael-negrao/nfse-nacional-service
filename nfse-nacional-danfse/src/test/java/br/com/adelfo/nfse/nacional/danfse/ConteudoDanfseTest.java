@@ -89,6 +89,18 @@ class ConteudoDanfseTest {
     }
 
     @Test
+    void destinatario_lidoNaRaizENoIbsCbs() {
+        // Na 1.02 indDest/dest sobem para a raiz da infDPS, logo depois do tomador; antes, IBSCBS.
+        String dest = "<dest><CNPJ>11222333000181</CNPJ><xNome>DESTINATARIO EXEMPLO LTDA</xNome></dest>";
+        String naRaiz = xml.replaceFirst("</toma>", "</toma><indDest>1</indDest>" + dest);
+        String noGrupo = xml.replaceFirst("<toma>", "<IBSCBS><indDest>1</indDest>" + dest + "</IBSCBS><toma>");
+
+        assertEquals("DESTINATARIO EXEMPLO LTDA", de(naRaiz).destinatario().nome());
+        assertEquals("DESTINATARIO EXEMPLO LTDA", de(noGrupo).destinatario().nome());
+        assertFalse(de(naRaiz).destinatarioEhOTomador());
+    }
+
+    @Test
     void contribuicoesSociais_somamPisCofinsQuandoRetidos() {
         // Regra da v1.02: com tpRetPisCofins = 1, CSLL + PIS + COFINS nas retidas, e os próprios zerados.
         String retido = inserirApos("trib", "<tribFed><piscofins><CST>01</CST><vBCPisCofins>1.00</vBCPisCofins>"

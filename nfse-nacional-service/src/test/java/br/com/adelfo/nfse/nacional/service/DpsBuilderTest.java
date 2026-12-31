@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Valida o XML produzido pelo {@link DpsBuilder} contra o XSD oficial {@code DPS_v1.01.xsd},
+ * Valida o XML produzido pelo {@link DpsBuilder} contra o XSD oficial {@code DPS_v1.02.xsd},
  * empacotado em {@code nfse-nacional-schemas}.
  *
  * <p>Não exige certificado nem rede: {@code ds:Signature} é opcional em {@code TCDPS}, então a
@@ -30,7 +30,7 @@ class DpsBuilderTest {
 
     /** Erros de schema do XML contra o XSD oficial. */
     private static List<String> errosDeSchema(String xml) throws Exception {
-        return ValidacaoXsd.erros("DPS_v1.01.xsd", xml);
+        return ValidacaoXsd.erros("DPS_v1.02.xsd", xml);
     }
 
     private static void validar(String xml) throws Exception {
@@ -225,7 +225,7 @@ class DpsBuilderTest {
         // série numérica satisfazia, e os testes filtravam a violação. O pacote da NT 009
         // (out/2026) o corrigiu para [0-9]{1,4}|[0-8][0-9]{4}; este teste garante que o filtro
         // não precise voltar.
-        assertEquals(List.of(), ValidacaoXsd.erros("DPS_v1.01.xsd", dpsMinima().build()));
+        assertEquals(List.of(), ValidacaoXsd.erros("DPS_v1.02.xsd", dpsMinima().build()));
     }
 
     @Test

@@ -83,8 +83,12 @@ import java.time.format.DateTimeFormatter;
  */
 public final class DpsBuilder {
 
-    /** Versão do leiaute — TVerNFSe aceita apenas "1.00" ou "1.01". */
-    public static final String VERSAO_LEIAUTE = "1.01";
+    /**
+     * Versão do leiaute que o JAXB compila — a 1.02 (pacote de 08/12/2026, NT 009 releases 1 a 3).
+     * O {@code TVerNFSe} desse pacote só aceita {@code "1.02"}; a 1.01 de fevereiro sai por conversão
+     * ({@link LeiauteDps#FEVEREIRO_2026}).
+     */
+    public static final String VERSAO_LEIAUTE = "1.02";
 
     /** Identificação do aplicativo emissor, gravada em verAplic (máx. 20 caracteres). */
     public static final String VER_APLIC = "adelfo-nfse-1.0.0";
@@ -97,6 +101,9 @@ public final class DpsBuilder {
      * crédito e débito (1 e 2) estão anunciadas na NT 009 e ainda não chegaram ao schema.
      */
     private static final String FIN_NFSE_REGULAR = "0";
+
+    /** {@code indDest = 0}: o destinatário é o próprio tomador. Padrão quando não há grupo IBS/CBS. */
+    private static final String INDICADOR_DESTINATARIO_TOMADOR = "0";
 
     /** Tipo de inscrição federal usado na composição do Id da DPS. */
     private static final String INSCRICAO_CPF = "1";
@@ -850,14 +857,16 @@ public final class DpsBuilder {
         return DataHoraFiscal.formatar(dhEmissao);
     }
 
-    /** XML da DPS no leiaute da NT 009, não assinado, pronto para {@code NfseService.emitir}. */
+    /** XML da DPS no leiaute mais recente ({@link LeiauteDps#maisRecente()}), não assinado. */
     public String build() {
         return serializar(buildJaxb());
     }
 
     /**
-     * XML da DPS no leiaute indicado, não assinado. Produção ({@code /SefinNacional}) aceita só o de
-     * fevereiro/2026 — use {@link LeiauteDps#vigente} para não fixar o leiaute no chamador.
+     * XML da DPS no leiaute indicado, não assinado. A versão declarada escolhe a rota: em produção,
+     * {@link LeiauteDps#FEVEREIRO_2026} vai para {@code /SefinNacional} e
+     * {@link LeiauteDps#NT009_DEZEMBRO_2026} para {@code /v2}. Use o leiaute de
+     * {@link ConfiguracaoLeiaute} para não fixá-lo no chamador.
      *
      * @throws IllegalStateException se a DPS usa grupo sem equivalente no leiaute pedido, ou não
      *                               valida no XSD dele
@@ -888,8 +897,13 @@ public final class DpsBuilder {
         info.setInterm(montarPessoa(intermediario));
         info.setServ(montarServico());
         info.setValores(montarValores());
+        // Na 1.02, indDest é 1-1 na raiz da infDPS, com ou sem o grupo IBS/CBS. Sem o grupo não há
+        // destinatário distinto a declarar: vale 0, o próprio tomador (E0908 proíbe dest com 0).
+        info.setIndDest(INDICADOR_DESTINATARIO_TOMADOR);
         if (ibsCbs != null) {
             info.setIBSCBS(ibsCbs.build());
+            info.setIndDest(ibsCbs.indicadorDestinatario());
+            info.setDest(ibsCbs.destinatario());
         }
 
         TCDPS dps = new TCDPS();

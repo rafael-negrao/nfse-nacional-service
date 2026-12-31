@@ -16,7 +16,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Valida o XML produzido pelo {@link EventoBuilder} contra o XSD oficial
- * {@code pedRegEvento_v1.01.xsd}, empacotado em {@code nfse-nacional-schemas}.
+ * {@code pedRegEvento_v1.02.xsd}, empacotado em {@code nfse-nacional-schemas}.
  *
  * <p>Não exige certificado nem rede: a assinatura é opcional no leiaute do pedido
  * ({@code ds:Signature minOccurs="0"}), então o documento não assinado já é validável.
@@ -27,7 +27,7 @@ class EventoBuilderTest {
     private static final String CHAVE_ACESSO = "1".repeat(49) + "9";
 
     private static List<String> errosDeSchema(String xml) throws Exception {
-        return ValidacaoXsd.erros("pedRegEvento_v1.01.xsd", xml);
+        return ValidacaoXsd.erros("pedRegEvento_v1.02.xsd", xml);
     }
 
     private static void validar(String xml) throws Exception {
@@ -99,7 +99,7 @@ class EventoBuilderTest {
     void sequenciaDeElementos_bateComAmostraRealDeProducao() {
         String xml = EventoBuilder.cancelamento(CancelamentoRequest.de(
                 TipoAmbiente.PRODUCAO, CHAVE_ACESSO, "9", "Cancelamento de NFS-e por outro motivo"),
-                "12345678000195");
+                "12345678000195", LeiauteDps.FEVEREIRO_2026);
 
         List<String> esperada = List.of(
                 "pedRegEvento", "infPedReg", "tpAmb", "verAplic", "dhEvento",

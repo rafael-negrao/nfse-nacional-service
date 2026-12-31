@@ -24,7 +24,7 @@ class IbsCbsBuilderTest {
     private static final String INDOP_SEM_IMOVEL = "030101";
 
     static void validar(String xml) throws Exception {
-        assertEquals(List.of(), ValidacaoXsd.erros("DPS_v1.01.xsd", xml), "XML deve ser válido no XSD oficial");
+        assertEquals(List.of(), ValidacaoXsd.erros("DPS_v1.02.xsd", xml), "XML deve ser válido no XSD oficial");
     }
 
     static DpsBuilder dps() {
