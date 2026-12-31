@@ -562,7 +562,20 @@ Quatro catálogos, em `nfse-nacional-service/src/main/resources/tabelas/*.tsv`, 
 | `TabelaMunicipios` | `cLocEmi`, `cLocPrestacao`, `cLocIncid`, `cMun` | 5.570 + 1 | ANEXO_A, abas `TAB.MUN_IBGE` e `TAB.LOC.GERAL` |
 | `TabelaPaises` | `cPais`, `cPaisPrestacao`, `cPaisResult` | 250 | ANEXO_A, aba `TAB.PAÍS_ISO2` |
 | `TabelaNbs` | `cNBS` | 918 | ANEXO_B, aba `LISTA.NBS_v2.0` |
-| `TabelaIndicadoresOperacao` | `cIndOp` | 26 | ANEXO_C |
+| `TabelaIndicadoresOperacao` | `cIndOp` | 26 (fevereiro) / 29 (NT 009) | ANEXO_C v1.01 / Anexo VII v1.03.00 |
+
+**A tabela de `cIndOp` depende do leiaute (1.4.0).** A regra `E0901` do Anexo I 1.02 manda seguir
+"as tabelas referentes a cIndOp" da pasta RTC do portal — o **Anexo VII**
+(`doc/anexos/ANEXO_VII-IndOp_IBSCBS-v1.03.00-NT009-20261001.xlsx`), não o ANEXO_C. O TSV da NT 009
+sai da aba `cIndOp Public`, linhas com `indNFSe` ou `indNFSe Via` = `S` (as demais são de NF-e).
+Entram `0101xx` (bem móvel material — a locação), `020102`, `020202`, `020401`; saem `030103`,
+`030104`, `050103`, `050104`; **`050102` mudou de sentido** (de "endereço do adquirente" para "local
+da prestação diverso do estabelecimento"). A aba `CÓDIGO_INDICADOR_OPERAÇÃO_IBS` do Anexo I 1.02
+diverge do Anexo VII em `050201` (marca como fora) e `020102` (não lista) — prevaleceu o Anexo VII;
+o `080101`, que o Anexo VII dá só à NFS-e Via e o Anexo I mantém, ficou, para não barrar no cliente
+o que a Sefin pode aceitar. `IbsCbsBuilder` recusa o código que não existe em nenhuma tabela;
+`DpsBuilder.montar`/`build(leiaute)` e `NfseDecisaoJudicialBuilder` (só 1.02) recusam o que não
+existe na do leiaute. Não é configurável: em fevereiro o `cIndOp` é obrigatório.
 
 Duas coisas que a geração revelou e que valem para quem for regenerar:
 
@@ -600,7 +613,7 @@ Consequências no código:
 
 - `DpsBuilder.servico(...)` **confere o código contra o catálogo**; o XSD só garante 6 dígitos;
 - `DpsBuilder.codigoNbs(...)` confere o código contra a NBS 2.0, rejeitando nível de agrupamento;
-- `IbsCbsBuilder` confere o `cIndOp` contra o ANEXO_C (`E0901`);
+- `IbsCbsBuilder` e `DpsBuilder` conferem o `cIndOp` contra a tabela do leiaute (`E0901`);
 - `NfseDecisaoJudicialBuilder` preenche `xLocEmi`, `xLocPrestacao` e `xLocIncid` a partir de
   `TabelaMunicipios` quando o chamador não os informa;
 - `NfseDecisaoJudicialBuilder` preenche o `xTribNac` a partir da tabela quando o chamador não o
@@ -625,9 +638,11 @@ envia a NFS-e inteira.)
 
 Regras que o builder aplica:
 
-- `indDest`, `CST` (3) e `cClassTrib` (6) são obrigatórios; `cIndOp` (6 dígitos, ANEXO_C) virou
+- `indDest`, `CST` (3) e `cClassTrib` (6) são obrigatórios; `cIndOp` (6 dígitos, tabela do leiaute) virou
   **opcional** na NT 009, e `E0859` o proíbe quando não há tributação de IBS/CBS;
-- `E0938` — `cIndOp` 020101, 020201 e 020301 exigem unidade imobiliária;
+- `E0938` — `cIndOp` 020101, 020201 e 020301 exigem unidade imobiliária. O Anexo I 1.02 estende a
+  exigência a `020202` e `020401` (novos no Anexo VII) e a dispensa para subitens 07.02.01–07.19.01;
+  nenhuma das duas mudanças está no builder, que não vê o `cTribNac`;
 - `E0910` — o grupo do destinatário só existe quando `indDest = 1`;
 - `E0905` — `tpOper` 2 ou 3 exige NFS-e referenciada (fornecimento e pagamento em documentos
   distintos); até 99 referências;
@@ -871,7 +886,7 @@ Xerces falha de forma intermitente quando o módulo de schemas entra como jar.
 Java 21 e Maven 3.8+ (o Maven local já roda em 21 por padrão).
 
 ```bash
-mvn clean install              # build completo (248 testes), instala em ~/.m2
+mvn clean install              # build completo (255 testes), instala em ~/.m2
 TZ=UTC mvn clean install       # o servidor roda em UTC; rode assim antes de um deploy
 mvn clean install -DskipTests  # só empacota
 mvn clean compile              # regenera o JAXB do nfse-nacional-schemas

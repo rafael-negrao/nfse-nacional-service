@@ -900,12 +900,34 @@ public final class DpsBuilder {
 
     private DpsMontada montar(LeiauteDps leiaute, ConfiguracaoLeiaute configuracao) {
         validarVigencias(configuracao);
+        validarIndicadorOperacao(leiaute);
         String xml = serializar(buildJaxb());
         List<AlertaLeiaute> alertas = new ArrayList<>();
         if (leiaute == LeiauteDps.FEVEREIRO_2026) {
             xml = ConversorLeiauteFevereiro2026.converter(xml, configuracao, alertas);
         }
         return new DpsMontada(xml, leiaute, alertas);
+    }
+
+    /**
+     * {@code E0901} no leiaute em que a DPS sai: a tabela de {@code cIndOp} mudou entre fevereiro e a
+     * NT 009, e nenhuma contém a outra — {@code 0101xx} (bem móvel material, a locação) só existe na
+     * 1.02, {@code 050103}/{@code 050104} só em fevereiro. Não é grupo a omitir: o {@code cIndOp} é
+     * obrigatório em fevereiro, então não há o que configurar.
+     */
+    void validarIndicadorOperacao(LeiauteDps leiaute) {
+        String cIndOp = ibsCbs == null ? null : ibsCbs.codigoIndicadorOperacaoInformado();
+        if (cIndOp == null || TabelaIndicadoresOperacao.existe(cIndOp, leiaute)) {
+            return;
+        }
+        if (!TabelaIndicadoresOperacao.existeEmAlgumLeiaute(cIndOp)) {
+            return;   // código que nunca existiu: o IbsCbsBuilder o recusa no buildJaxb, com a mensagem própria
+        }
+        String alternativa = leiaute == LeiauteDps.FEVEREIRO_2026
+                ? " Para usá-lo, escolha " + LeiauteDps.maisRecente() + " (rota /v2)"
+                : " Ele saiu na NT 009; escolha outro indicador";
+        throw new IllegalStateException("cIndOp " + cIndOp + " não vale no leiaute " + leiaute + " ("
+                + TabelaIndicadoresOperacao.versaoAnexo(leiaute) + ") — E0901." + alternativa);
     }
 
     /**

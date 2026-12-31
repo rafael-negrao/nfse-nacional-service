@@ -133,14 +133,14 @@ mvn clean install            # 197 testes, ~10 s, sem rede
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-service</artifactId>
-    <version>1.3.0</version>
+    <version>1.4.0</version>
 </dependency>
 
 <!-- só se for gerar o PDF; traz OpenPDF e ZXing -->
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.3.0</version>
+    <version>1.4.0</version>
 </dependency>
 ```
 
@@ -979,20 +979,40 @@ quem calcula é a plataforma, no nível da NFS-e — você não precisa da Calcu
 ```java
 dps.ibsCbs(IbsCbsBuilder.novo()
         .naoEhUsoOuConsumoPessoal()               // indFinal=0  (ou usoOuConsumoPessoal())
-        .codigoIndicadorOperacao("100301")        // cIndOp, ANEXO_C; opcional desde a NT 009
+        .codigoIndicadorOperacao("100301")        // cIndOp; a tabela depende do leiaute; opcional desde a NT 009
         .destinatarioEhOProprioTomador()          // indDest=0
         .tributacao("000", "000001"));            // CST (3) + cClassTrib (6)
 ```
 
 | Método | Observação |
 |---|---|
-| `codigoIndicadorOperacao(cIndOp)` | conferido contra o ANEXO_C; **proibido** quando não há tributação de IBS/CBS (`E0859`) |
+| `codigoIndicadorOperacao(cIndOp)` | conferido contra a tabela **do leiaute em que a DPS sai** (`E0901`; ver abaixo); **proibido** quando não há tributação de IBS/CBS (`E0859`) |
 | `tipoOperacao(tpOper)` | `1`–`5`; obrigatório com ente governamental ou serviço sobre imóvel |
 | `enteGovernamental(tp)` | `1` União, `2` Estado, `3` DF, `4` Município |
 | `referenciaNfse(chave)` | obrigatório com `tpOper` 2 ou 3; até 99 |
 | `destinatarioEhOProprioTomador()` / `destinatarioDistintoDoTomador(Destinatario.porCnpj(cnpj, nome))` | `porCpf`, `porNif` também |
 | `tributacao(cst, cClassTrib)` | obrigatório |
 | `tributacaoRegular(cst, cClassTrib)`, `creditoPresumido(cod)` | só quando a classificação exigir |
+
+**O `cIndOp` muda com o leiaute (1.4.0).** Fevereiro (`/SefinNacional`, 1.01) usa o ANEXO_C v1.01;
+a NT 009 (`/v2`, 1.02) usa o **Anexo VII v1.03.00** da pasta RTC, para onde a regra `E0901` do
+Anexo I 1.02 aponta. Nenhuma contém a outra:
+
+| | Fevereiro (26) | NT 009 (29) |
+|---|---|---|
+| `010101`, `010102`, `010103`, `010106` — bem móvel material, **inclui a locação** (art. 3º §3º, LC 214) | recusado | aceito |
+| `020102`, `020202`, `020401` — bem imóvel de características especiais (BICE) | recusado | aceito |
+| `030103`, `030104`, `050103`, `050104` | aceito | recusado |
+| `050102` | "endereço do adquirente" | "local da prestação **diverso do estabelecimento**" — **mudou de sentido** |
+
+O `IbsCbsBuilder` recusa só o código que não existe em nenhuma das duas; o `DpsBuilder` confere o do
+leiaute ao montar (`build(leiaute)` ou `montar(configuracao)`), com mensagem que cita o anexo e, em
+fevereiro, sugere a `/v2`. Não é configurável como as decisões da seção 7: em fevereiro o `cIndOp`
+é obrigatório, então não há o que omitir. Escolha o código pelo leiaute em que a nota sai.
+`TabelaIndicadoresOperacao.existe(cIndOp, leiaute)` responde antes de montar.
+
+**Locação de bem móvel (`990401`) ainda exige `semValidacaoDeCatalogo()`**: o código vem da NT 009
+(§2.15), mas o ANEXO_B — de onde sai a lista de serviços — não foi republicado depois da v1.01.
 | `imovel(ImovelIbsCbs)` | operações com imóveis |
 
 > **Próxima mudança anunciada:** o release da NT 009 previsto para ~30/10/2026 move
@@ -1228,7 +1248,7 @@ NFS-e, **sem rede e sem certificado**, no leiaute da NT 008 v1.02 (Anexo I).
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.3.0</version>
+    <version>1.4.0</version>
 </dependency>
 ```
 
@@ -1459,7 +1479,7 @@ como número.** As letras valem `ASCII − 48` no DV, conferido contra essa chav
 
 ### Tabelas de domínio (catálogos oficiais embutidos)
 
-A biblioteca traz, **dentro do jar** do `nfse-nacional-service`, cinco tabelas geradas dos anexos
+A biblioteca traz, **dentro do jar** do `nfse-nacional-service`, seis tabelas geradas dos anexos
 oficiais da NFS-e. Elas servem a dois propósitos: o próprio builder as usa para barrar código
 inválido **antes** do envio, e o projeto consumidor pode usá-las para montar cadastros, combos e
 validações sem baixar planilha nenhuma.
@@ -1470,7 +1490,8 @@ validações sem baixar planilha nenhuma.
 | `nbs-v2.0.tsv` | `TabelaNbs` | 918 | `cNBS` | ANEXO_B v1.01, aba `LISTA.NBS_v2.0` |
 | `municipios-ibge-v1.00.tsv` | `TabelaMunicipios` | 5.571 | `cLocEmi`, `cLocPrestacao`, `cLocIncid`, `cMun` | ANEXO_A v1.00 (10/12/2025), abas `TAB.MUN_IBGE` e `TAB.LOC.GERAL` |
 | `paises-iso2-v1.00.tsv` | `TabelaPaises` | 250 | `cPais`, `cPaisPrestacao`, `cPaisResult` | ANEXO_A v1.00, aba `TAB.PAÍS_ISO2` |
-| `indicadores-operacao-ibscbs-v1.01.tsv` | `TabelaIndicadoresOperacao` | 26 | `cIndOp` (IBS/CBS) | ANEXO_C v1.01 (22/01/2026) |
+| `indicadores-operacao-ibscbs-v1.01.tsv` | `TabelaIndicadoresOperacao` (leiaute de fevereiro) | 26 | `cIndOp` (IBS/CBS) | ANEXO_C v1.01 (22/01/2026) |
+| `indicadores-operacao-ibscbs-anexo-vii-v1.03.00.tsv` | `TabelaIndicadoresOperacao` (NT 009) | 29 | `cIndOp` (IBS/CBS) | Anexo VII IndOp v1.03.00 (01/10/2026), aba `cIndOp Public`, linhas com `indNFSe` ou `indNFSe Via` |
 
 Cada classe expõe a versão do anexo em `VERSAO_ANEXO` (ex.: `ListaServicoNacional.VERSAO_ANEXO`
 = `"ANEXO_B v1.01 (20260122)"`). As tabelas são carregadas uma vez, na primeira chamada, e são
@@ -1499,7 +1520,14 @@ US	Estados Unidos
 # indicadores-operacao-ibscbs-v1.01.tsv — cIndOp<TAB>característica<TAB>local a identificar
 020101	Execução de operações com bem imóvel, …	Localidade do imóvel (1)
 100301	Execução dos demais serviços …	…
+
+# indicadores-operacao-ibscbs-anexo-vii-v1.03.00.tsv — … <TAB>indNFSe<TAB>indNFSe Via
+010103	Bem Móvel Material — Não presencial, com entrega …	Endereço do destinatário …	S	N
 ```
+
+`TabelaIndicadoresOperacao.VERSAO_ANEXO`, `existe(cIndOp)`, `buscar(cIndOp)` e `todos()` respondem
+pela tabela do leiaute mais recente; as sobrecargas com `LeiauteDps` e `versaoAnexo(leiaute)`, pela
+de cada leiaute.
 
 **Prefira as classes aos arquivos.** Os arquivos estão no classpath (dá para lê-los com
 `getResourceAsStream("/tabelas/…")`), mas o nome muda quando a versão do anexo muda; as classes
@@ -1547,7 +1575,7 @@ TabelaIndicadoresOperacao.todos();                        // 26
 |---|---|---|
 | `ListaServicoNacional` | `DpsBuilder.servico(...)` | `cTribNac` fora da lista → `IllegalArgumentException` no `build()` |
 | `TabelaNbs` | `DpsBuilder.codigoNbs(...)` | código inexistente ou nó de agrupamento → exceção |
-| `TabelaIndicadoresOperacao` | `IbsCbsBuilder.codigoIndicadorOperacao(...)` | `cIndOp` fora do ANEXO_C → exceção (`E0901`) |
+| `TabelaIndicadoresOperacao` | `IbsCbsBuilder.codigoIndicadorOperacao(...)` e `DpsBuilder` ao montar | `cIndOp` fora de todas as tabelas, ou fora da do leiaute escolhido → exceção (`E0901`) |
 | `ListaServicoNacional`, `TabelaMunicipios` | `NfseDecisaoJudicialBuilder` | preenche `xTribNac`, `xLocEmi`, `xLocPrestacao`, `xLocIncid` quando você não informa |
 | `TabelaMunicipios` | `DanfseService` | completa nome do município e UF quando o XML só traz o código |
 

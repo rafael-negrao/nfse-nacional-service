@@ -81,8 +81,9 @@ public final class IbsCbsBuilder {
     }
 
     /**
-     * Código indicador da operação de fornecimento — 6 dígitos, conforme o ANEXO_C
-     * ({@code doc/anexos/ANEXO_C-IndOp_IBSCBS-v1.01.xlsx}).
+     * Código indicador da operação de fornecimento — 6 dígitos. A tabela depende do leiaute: ANEXO_C
+     * v1.01 no de fevereiro, Anexo VII v1.03 na NT 009 ({@link TabelaIndicadoresOperacao}). Aqui se
+     * recusa só o código que não existe em nenhuma; o {@link DpsBuilder} confere o do leiaute ao montar.
      *
      * <p>Opcional desde a NT 009. {@code E0859} o <b>proíbe</b> quando a classificação tributária
      * indica que não há tributação de IBS/CBS ({@code ind_gIBSCBS = 0}), e {@code E0938} torna as
@@ -206,6 +207,11 @@ public final class IbsCbsBuilder {
         return grupo;
     }
 
+    /** {@code cIndOp} informado, ou {@code null}. */
+    String codigoIndicadorOperacaoInformado() {
+        return cIndOp;
+    }
+
     /**
      * {@code indDest} da raiz da {@code infDPS} — na 1.02 ele saiu deste grupo, mas segue sendo
      * declarado aqui. Só tem valor depois de {@link #build()}, que o exige.
@@ -301,14 +307,15 @@ public final class IbsCbsBuilder {
     private void validar() {
         if (cIndOp != null && !cIndOp.matches("[0-9]{6}")) {
             throw new IllegalStateException(
-                    "o código indicador da operação tem 6 dígitos, conforme o ANEXO_C "
+                    "o código indicador da operação tem 6 dígitos, conforme a tabela de indicadores "
                             + "(codigoIndicadorOperacao); recebido: " + cIndOp);
         }
-        // E0901: o código precisa constar na tabela do ANEXO_C.
-        if (cIndOp != null && !TabelaIndicadoresOperacao.existe(cIndOp)) {
+        // E0901: o código precisa constar na tabela de algum leiaute; a do leiaute escolhido, o
+        // DpsBuilder confere ao montar.
+        if (cIndOp != null && !TabelaIndicadoresOperacao.existeEmAlgumLeiaute(cIndOp)) {
             throw new IllegalStateException(
                     "cIndOp " + cIndOp + " não consta na tabela de indicadores de operação ("
-                            + TabelaIndicadoresOperacao.VERSAO_ANEXO + ") — E0901");
+                            + TabelaIndicadoresOperacao.VERSAO_ANEXO + ", nem na de fevereiro/2026) — E0901");
         }
         if (indDest == null) {
             throw new IllegalStateException(
