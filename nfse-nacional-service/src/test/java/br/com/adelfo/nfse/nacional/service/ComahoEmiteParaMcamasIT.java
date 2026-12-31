@@ -46,8 +46,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  *   <li><b>produção restrita</b> (padrão): regressão. Leiaute da NT 009 e a receita do
  *       {@code GUIA-DE-USO}, seção 9, que passaram em 28/10/2026 — se algo se perdeu, é aqui que
  *       aparece;</li>
- *   <li><b>produção</b>: prova de que a biblioteca emite. Até 30/11/2026 sai no leiaute de
- *       fevereiro ({@link LeiauteDps#vigente}), que não tem outro ambiente onde ser testado.</li>
+ *   <li><b>produção</b>: prova de que a biblioteca emite. Sai no leiaute de fevereiro
+ *       ({@link LeiauteDps#vigente}), o único que {@code /SefinNacional} aceita e que não tem outro
+ *       ambiente onde ser testado.</li>
  * </ul>
  *
  * <p>Passos: emitir → consultar por chave → cancelar → consultar o evento na

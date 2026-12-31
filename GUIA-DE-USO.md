@@ -80,11 +80,10 @@ GroupId `br.com.adelfo.nfse.nacional`, versão `1.0.0`. Pacote-raiz idem.
 
 **Emissão em produção dependia de duas coisas; a primeira a biblioteca já resolve:**
 
-1. **Leiaute.** Produção valida o leiaute de **fevereiro/2026** (NT 004 v2.0) até 30/11/2026 e o da
-   **NT 009** a partir de 01/12/2026; produção restrita já está na NT 009. Desde 04/11/2026 a
-   biblioteca gera os dois — `dps.build(LeiauteDps.vigente(ambiente, LocalDate.now()))` escolhe
-   pela data. O de fevereiro foi **aceito pela Sefin de produção em 04/11/2026** (ver seção 7,
-   "Leiaute").
+1. **Leiaute.** A rota de produção que a biblioteca usa (`/SefinNacional`) valida o leiaute de
+   **fevereiro/2026** (NT 004 v2.0) — **também depois de 01/12/2026**; produção restrita está na
+   NT 009. `dps.build(LeiauteDps.vigente(ambiente, LocalDate.now()))` escolhe pelo ambiente. O de
+   fevereiro foi **aceito pela Sefin de produção em 04/11/2026** (ver seção 7, "Leiaute").
 2. **Cadastro em São Paulo.** Até outubro de 2026 São Paulo não tinha migrado os contribuintes
    para o Emissor Nacional em produção, e a emissão voltava `E0084`/`E0120`. **Em 04/11/2026 a
    Comaho emitiu e cancelou em produção pela biblioteca** — ver abaixo. As notas antigas, emitidas
@@ -96,10 +95,10 @@ sistema municipal fica só para consulta e para emissão retroativa de fatos ger
 31/10/2026. Em 28/10 e em **04/11/2026** o convênio de SP em produção respondia situação `0` — e
 mesmo assim, em 04/11, a Comaho emitiu em produção: **o convênio não acompanha a migração**.
 
-> **Novembro de 2026.** De 01/11 a 30/11 a emissão é obrigatória pelo Emissor Nacional, e produção
-> ainda valida o leiaute de fevereiro. Gere a DPS com `build(LeiauteDps.FEVEREIRO_2026)` (ou
-> `vigente(...)`, que dá o mesmo resultado em produção até 30/11). Não há ambiente de teste para
-> esse leiaute — produção restrita já está na NT 009. Em 04/11/2026 a receita da Comaho (seção 9)
+> **Produção.** Desde 01/11/2026 a emissão é obrigatória pelo Emissor Nacional, e a rota de produção
+> valida o leiaute de fevereiro. Gere a DPS com `build(LeiauteDps.FEVEREIRO_2026)` ou
+> `vigente(...)`, que dá o mesmo resultado em produção. Não há ambiente de teste para esse leiaute —
+> produção restrita está na NT 009. Em 04/11/2026 a receita da Comaho (seção 9)
 > passou na Sefin de produção nesse leiaute (`nNFSe 2`, cancelada em seguida), **sem** IM do
 > prestador, endereço do tomador nem `piscofins` — campos que o Emissor Web acrescenta.
 
@@ -134,14 +133,14 @@ mvn clean install            # 197 testes, ~10 s, sem rede
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-service</artifactId>
-    <version>1.1.0</version>
+    <version>1.1.1</version>
 </dependency>
 
 <!-- só se for gerar o PDF; traz OpenPDF e ZXing -->
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.1.0</version>
+    <version>1.1.1</version>
 </dependency>
 ```
 
@@ -382,21 +381,30 @@ String xmlNfse = resp.xmlNfse();       // GUARDE: é o documento fiscal
 ### Leiaute — qual versão de XML cada ambiente aceita
 
 Os dois pacotes de schema chamam-se `v1.01` e a DPS declara `versao="1.01"` nos dois: **o número da
-versão não diz qual leiaute o servidor espera**. Quem diz é a data e o ambiente:
+versão não diz qual leiaute o servidor espera**. Quem diz é o ambiente — e, desde 08/12/2026, a rota:
 
 | `LeiauteDps` | Pacote | Aceito em |
 |---|---|---|
-| `FEVEREIRO_2026` | `NFSe-ESQUEMAS_XSD-v1.01-20260209` (NT 004 v2.0) | produção, **até 30/11/2026** |
-| `NT009_OUTUBRO_2026` | `NFSe-ESQUEMAS_XSD-PRODREST-v1.01-20261020` | produção restrita (desde ~21/10); produção **a partir de 01/12/2026** |
+| `FEVEREIRO_2026` | `NFSe-ESQUEMAS_XSD-v1.01-20260209` (NT 004 v2.0) | **produção**, rota `/SefinNacional` — a da biblioteca, sem data de desligamento |
+| `NT009_OUTUBRO_2026` | `NFSe-ESQUEMAS_XSD-PRODREST-v1.01-20261020` | produção restrita (validado até 04/11/2026); **não** em produção |
 
 ```java
-LeiauteDps leiaute = LeiauteDps.vigente(ambiente, LocalDate.now());  // a troca de 01/12 fica na biblioteca
+LeiauteDps leiaute = LeiauteDps.vigente(ambiente, LocalDate.now());  // produção → FEVEREIRO_2026
 String xmlDps = dps.build(leiaute);
-// build() sem argumento = NT009_OUTUBRO_2026
+// build() sem argumento = NT009_OUTUBRO_2026 — nunca use em produção
 ```
 
-`vigente` devolve `FEVEREIRO_2026` só para `PRODUCAO` antes de `LeiauteDps.INICIO_NT009_EM_PRODUCAO`
-(01/12/2026). A data já mudou uma vez; se mudar de novo, é uma constante.
+> **Corrigido na 1.1.1.** Até a 1.1.0, `vigente` trocava produção para a NT 009 em 01/12/2026, e a
+> Sefin recusava com `E1235` (MCamas, 01 e 03/12/2026). Produção não trocou de leiaute na mesma
+> rota: desde 08/12/2026 há **duas rotas** — `/SefinNacional`, que segue só na 1.01 de fevereiro, e
+> `https://sefin.nfse.gov.br/v2/`, com a NT 009 **1.02** (pacote de 08/12, diferente do de 20/10).
+> A biblioteca ainda não fala com a `/v2`; a data de desligar a 1.01 virá em nova NT. Na 1.1.1,
+> `vigente` devolve `FEVEREIRO_2026` em produção para qualquer data, e
+> `LeiauteDps.INICIO_NT009_EM_PRODUCAO` ficou obsoleta.
+>
+> **Produção restrita** já recebeu as releases 2 (24/11) e 3 (08/12) da NT 009; o pacote de 20/10
+> compilado aqui pode estar sendo recusado lá com `E1235`. Corrigir isso exige compilar o pacote de
+> 08/12 — próximo passo da biblioteca.
 
 **Como o leiaute de fevereiro é gerado.** A DPS é montada na NT 009 e convertida antes da
 assinatura. Na DPS sem ajuste de base de cálculo e sem imóvel — o perfil da Comaho —, a diferença é
@@ -1105,7 +1113,7 @@ NFS-e, **sem rede e sem certificado**, no leiaute da NT 008 v1.02 (Anexo I).
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.1.0</version>
+    <version>1.1.1</version>
 </dependency>
 ```
 
@@ -1293,7 +1301,7 @@ Sefin valida tudo e devolve **todos** os apontamentos de uma vez — corrija tod
 
 | Código | Significado | O que fazer |
 |---|---|---|
-| `E1235` | XML fora do schema da Sefin | leiaute errado para o ambiente — use `build(LeiauteDps.vigente(...))`; se persistir, saiu NT nova: atualizar a biblioteca |
+| `E1235` | XML fora do schema da Sefin | leiaute errado para o ambiente — use `build(LeiauteDps.vigente(...))` com a **1.1.1+** (a 1.1.0 errava em produção a partir de 01/12); se persistir, saiu NT nova: atualizar a biblioteca |
 | `E0084` | CNPJ sem estabelecimento no CNC do município | município não migrou o contribuinte; não é código |
 | `E0120` | IM informada sem dados complementares no CNC | retire `prestadorInscricaoMunicipal` |
 | `E0121`, `E0128`, `E0112` | nome/endereço/NIF do prestador com `tpEmit=1` | o builder já recusa |
@@ -1616,7 +1624,7 @@ Antes de emitir:
 - [ ] um dos `semTotalTributos`/`totalTributos*`;
 - [ ] tributação conforme o perfil do emitente (seção 9) — caso fora do perfil, perguntar antes;
 - [ ] competência ≤ hoje em Brasília (`DataHoraFiscal.hoje()`);
-- [ ] leiaute pela data (`LeiauteDps.vigente`) — produção fica no de fevereiro até 30/11/2026;
+- [ ] leiaute pelo ambiente (`LeiauteDps.vigente`, 1.1.1+) — produção fica no de fevereiro;
 - [ ] o convênio (`consultarConvenio`) só explica um `E0084`; não barra — SP responde `0` e emite.
 
 Depois de emitir:
@@ -1648,5 +1656,6 @@ Armadilhas que já custaram tempo:
 |---|---|
 | ~30/10/2026 | próximo release da NT 009 em produção restrita (move `indDest`/`dest`) |
 | **01/11/2026** | optantes do Simples de São Paulo passam a emitir obrigatoriamente pelo Emissor Nacional (Resolução CGSN 191/2026) — produção no leiaute de fevereiro: `LeiauteDps.FEVEREIRO_2026` |
-| **01/12/2026** | produção passa a exigir o leiaute da NT 009 — `LeiauteDps.vigente` troca sozinho; confira se o pacote de produção é o mesmo compilado |
+| ~~01/12/2026~~ | **não aconteceu:** produção não trocou de leiaute em `/SefinNacional`. Em 08/12/2026 abriu a rota `/v2` (NT 009 1.02) ao lado da antiga |
+| a anunciar | desligamento da 1.01 em `/SefinNacional` — "será divulgada oportunamente em nova Nota Técnica"; adequação recomendada até 01/01/2027 |
 

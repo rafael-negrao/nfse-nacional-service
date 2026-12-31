@@ -143,12 +143,18 @@ class LeiauteDpsTest {
         assertEquals(dps.build(), dps.build(LeiauteDps.NT009_OUTUBRO_2026));
     }
 
+    /**
+     * Até a 1.1.0 produção trocava para a NT 009 em 01/12/2026 e a Sefin recusava com {@code E1235}
+     * (MCamas, 01 e 03/12/2026): {@code /SefinNacional} segue no leiaute de fevereiro, e a NT 009 foi
+     * para {@code /v2}. As datas abaixo cobrem antes, o dia da troca suposta e depois dela.
+     */
     @Test
-    void vigente_trocaEmProducaoEm1DeDezembro() {
-        assertEquals(LeiauteDps.FEVEREIRO_2026,
-                LeiauteDps.vigente(TipoAmbiente.PRODUCAO, LocalDate.of(2026, 11, 30)));
-        assertEquals(LeiauteDps.NT009_OUTUBRO_2026,
-                LeiauteDps.vigente(TipoAmbiente.PRODUCAO, LocalDate.of(2026, 12, 1)));
+    void vigente_producaoFicaEmFevereiroEmQualquerData() {
+        for (LocalDate data : List.of(LocalDate.of(2026, 11, 30), LocalDate.of(2026, 12, 1),
+                LocalDate.of(2026, 12, 8), LocalDate.of(2027, 1, 1))) {
+            assertEquals(LeiauteDps.FEVEREIRO_2026, LeiauteDps.vigente(TipoAmbiente.PRODUCAO, data),
+                    data.toString());
+        }
         assertEquals(LeiauteDps.NT009_OUTUBRO_2026,
                 LeiauteDps.vigente(TipoAmbiente.PRODUCAO_RESTRITA, LocalDate.of(2026, 11, 4)));
     }

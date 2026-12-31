@@ -856,8 +856,8 @@ public final class DpsBuilder {
     }
 
     /**
-     * XML da DPS no leiaute indicado, não assinado. Produção aceita o de fevereiro/2026 até
-     * 30/11/2026 — use {@link LeiauteDps#vigente} para não fixar a data no chamador.
+     * XML da DPS no leiaute indicado, não assinado. Produção ({@code /SefinNacional}) aceita só o de
+     * fevereiro/2026 — use {@link LeiauteDps#vigente} para não fixar o leiaute no chamador.
      *
      * @throws IllegalStateException se a DPS usa grupo sem equivalente no leiaute pedido, ou não
      *                               valida no XSD dele
