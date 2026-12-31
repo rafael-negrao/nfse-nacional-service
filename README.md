@@ -58,7 +58,7 @@ Declare o `nfse-nacional-service` — schemas e client vêm por transitividade:
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-service</artifactId>
-    <version>1.3.0</version>
+    <version>1.4.0</version>
 </dependency>
 ```
 
@@ -68,7 +68,7 @@ E o `nfse-nacional-danfse` só se for gerar o PDF da nota (traz OpenPDF e ZXing)
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.3.0</version>
+    <version>1.4.0</version>
 </dependency>
 ```
 

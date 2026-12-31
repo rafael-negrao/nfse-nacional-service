@@ -4,6 +4,8 @@ import br.com.adelfo.nfse.nacional.service.TabelaIndicadoresOperacao.IndicadorOp
 import br.com.adelfo.nfse.nacional.service.TabelaMunicipios.Municipio;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -142,30 +144,63 @@ class TabelasDeDominioTest {
     }
 
     // ---------------------------------------------------------------------------------------
-    // Indicadores de operação — ANEXO_C
+    // Indicadores de operação — ANEXO_C (fevereiro) e Anexo VII 1.03 (NT 009)
     // ---------------------------------------------------------------------------------------
 
     @Test
-    void indicadores_saoOs26DoAnexo() {
-        assertEquals(26, TabelaIndicadoresOperacao.todos().size());
+    void indicadores_umaTabelaPorLeiaute() {
+        assertEquals(26, TabelaIndicadoresOperacao.todos(LeiauteDps.FEVEREIRO_2026).size());
+        assertEquals(29, TabelaIndicadoresOperacao.todos(LeiauteDps.NT009_DEZEMBRO_2026).size());
+        assertEquals(TabelaIndicadoresOperacao.todos(LeiauteDps.maisRecente()), TabelaIndicadoresOperacao.todos());
 
-        for (IndicadorOperacao i : TabelaIndicadoresOperacao.todos()) {
-            assertTrue(i.codigo().matches("[0-9]{6}"), "código fora do formato: " + i.codigo());
-            assertFalse(i.caracteristica().isBlank(), "sem característica em " + i.codigo());
-            assertFalse(i.localAIdentificar().isBlank(), "sem local em " + i.codigo());
+        for (LeiauteDps leiaute : LeiauteDps.catalogo()) {
+            for (IndicadorOperacao i : TabelaIndicadoresOperacao.todos(leiaute)) {
+                assertTrue(i.codigo().matches("[0-9]{6}"), "código fora do formato: " + i.codigo());
+                assertFalse(i.caracteristica().isBlank(), "sem característica em " + i.codigo());
+                assertFalse(i.localAIdentificar().isBlank(), "sem local em " + i.codigo());
+            }
         }
     }
 
     @Test
-    void indicadorDeBemImovel_apontaALocalidadeDoImovel() {
-        IndicadorOperacao i = TabelaIndicadoresOperacao.buscar("020201").orElseThrow();
+    void indicadores_oQueMudouDeFevereiroParaANt009() {
+        // Bem móvel material (a locação, art. 3º §3º da LC 214) entrou; os de destinatário e local
+        // diverso dos serviços sobre a pessoa e sobre bem móvel saíram.
+        for (String novo : List.of("010101", "010102", "010103", "010106", "020102", "020202", "020401")) {
+            assertTrue(TabelaIndicadoresOperacao.existe(novo, LeiauteDps.NT009_DEZEMBRO_2026), novo);
+            assertFalse(TabelaIndicadoresOperacao.existe(novo, LeiauteDps.FEVEREIRO_2026), novo);
+        }
+        for (String saiu : List.of("030103", "030104", "050103", "050104")) {
+            assertFalse(TabelaIndicadoresOperacao.existe(saiu, LeiauteDps.NT009_DEZEMBRO_2026), saiu);
+            assertTrue(TabelaIndicadoresOperacao.existe(saiu, LeiauteDps.FEVEREIRO_2026), saiu);
+        }
+        // Os de NF-e do Anexo VII (sem indNFSe) ficam de fora.
+        for (String soNfe : List.of("010104", "010105", "010201", "090101", "110101")) {
+            assertFalse(TabelaIndicadoresOperacao.existe(soNfe, LeiauteDps.NT009_DEZEMBRO_2026), soNfe);
+        }
+    }
 
-        assertTrue(i.caracteristica().contains("bem imóvel"), i.caracteristica());
-        assertTrue(i.localAIdentificar().contains("imóvel"), i.localAIdentificar());
+    @Test
+    void indicador_050102_mudouDeSentido() {
+        assertTrue(TabelaIndicadoresOperacao.buscar("050102", LeiauteDps.FEVEREIRO_2026).orElseThrow()
+                .localAIdentificar().contains("adquirente"));
+        assertTrue(TabelaIndicadoresOperacao.buscar("050102", LeiauteDps.NT009_DEZEMBRO_2026).orElseThrow()
+                .localAIdentificar().contains("diverso do estabelecimento"));
+    }
+
+    @Test
+    void indicadorDeBemImovel_apontaALocalidadeDoImovel() {
+        for (LeiauteDps leiaute : LeiauteDps.catalogo()) {
+            IndicadorOperacao i = TabelaIndicadoresOperacao.buscar("020201", leiaute).orElseThrow();
+
+            assertTrue(i.caracteristica().contains("bem imóvel"), i.caracteristica());
+            assertTrue(i.localAIdentificar().contains("imóvel"), i.localAIdentificar());
+        }
     }
 
     @Test
     void codigoDeIndicadorInexistente_naoEncontrado() {
         assertFalse(TabelaIndicadoresOperacao.existe("999999"));
+        assertFalse(TabelaIndicadoresOperacao.existeEmAlgumLeiaute("999999"));
     }
 }

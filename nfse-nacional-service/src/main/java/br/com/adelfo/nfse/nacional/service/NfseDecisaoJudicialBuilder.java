@@ -286,6 +286,8 @@ public final class NfseDecisaoJudicialBuilder {
         info.setValores(montarValores());
         info.setXOutInf(xOutInf);
 
+        // A decisão judicial só sai na 1.02: o cIndOp tem de constar na tabela dela.
+        dps.validarIndicadorOperacao(LeiauteDps.maisRecente());
         TCDPS documentoDps = dps.buildJaxb();
         info.setDPS(documentoDps);
 
