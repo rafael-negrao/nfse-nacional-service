@@ -133,14 +133,14 @@ mvn clean install            # 197 testes, ~10 s, sem rede
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-service</artifactId>
-    <version>1.2.0</version>
+    <version>1.3.0</version>
 </dependency>
 
 <!-- só se for gerar o PDF; traz OpenPDF e ZXing -->
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.2.0</version>
+    <version>1.3.0</version>
 </dependency>
 ```
 
@@ -318,7 +318,15 @@ nfse.nacional.read-timeout-ms=30000         # padrão 30000
 # produção falha com a instrução de configurar. Produção restrita usa o mais recente.
 nfse.nacional.leiaute-producao=FEVEREIRO_2026            # ou NT009_DEZEMBRO_2026 → rota /v2
 nfse.nacional.leiaute-producao-restrita=NT009_DEZEMBRO_2026
+
+# Decisão 1 — grupo que o leiaute não comporta: RECUSAR (padrão) ou OMITIR_COM_ALERTA
+nfse.nacional.sem-suporte.IMOVEL=OMITIR_COM_ALERTA
+# Decisão 2 — início de vigência de regra da norma (padrão: a data da norma; não se desliga)
+nfse.nacional.vigencia.IBSCBS_OBRIGATORIO_SIMPLES=2027-07-01
 ```
+
+Properties só mudam com restart. Para trocar em tempo de execução, o `@Bean ConfiguracaoLeiaute`
+da seção 7 cobre as três escolhas.
 
 > **Ao subir para a 1.2.0:** acrescente `nfse.nacional.leiaute-producao` à configuração de produção.
 > O SGA já lia esse mesmo nome com `@Value` para montar a DPS; agora a biblioteca também o lê, para
@@ -444,6 +452,67 @@ mais recente em produção restrita. É o padrão de quem instancia `NfseService
 > recusava com `E1235` (MCamas, 01 e 03/12/2026): a NT 009 não chegou a `/SefinNacional`, foi para
 > a `/v2`. A 1.1.1 fixou fevereiro em produção; a 1.2.0 compila a 1.02 e passa a escolha à aplicação.
 
+### O que a aplicação configura, e a biblioteca lê a cada DPS
+
+Três escolhas, todas na mesma `ConfiguracaoLeiaute`. O SGA as guarda onde quiser (banco, tela), e
+a biblioteca as consulta em cada `montar(...)` e em cada operação da fachada. **Trocar não exige
+restart nem deploy.**
+
+```
+ ConfiguracaoLeiaute (o @Bean da aplicação)
+ ├── leiaute(ambiente)          → qual release; com ela, a rota            (seção acima)
+ ├── semSuporte(campo)          → decisão 1: RECUSAR | OMITIR_COM_ALERTA   (padrão: RECUSAR)
+ └── inicioVigencia(regra)      → decisão 2: data em que a regra vale      (padrão: data da norma)
+```
+
+```java
+@Bean
+ConfiguracaoLeiaute configuracaoLeiaute(ParametroRepository repo) {
+    return new ConfiguracaoLeiaute() {
+        public LeiauteDps leiaute(TipoAmbiente amb) { return LeiauteDps.valueOf(repo.valor("leiaute." + amb)); }
+        public TratamentoSemSuporte semSuporte(CampoSemSuporte c) { return repo.tratamento(c); }  // opcional
+        public LocalDate inicioVigencia(RegraVigencia r) { return repo.inicio(r); }               // opcional
+    };
+}
+
+DpsMontada dps = dpsBuilder.montar(configuracao);     // lê as três escolhas agora
+nfse.emitir(new EmissaoRequest(ambiente, dps.xml()));
+repo.salvarNota(chave, dps.leiaute(), dps.alertas());  // leiaute = rota da nota; alertas = o que saiu
+```
+
+**Decisão 1 — grupo que o leiaute escolhido não comporta.** `CampoSemSuporte` é a matriz campo ×
+release (`suportadoEm(leiaute)`):
+
+| `CampoSemSuporte` | Grupo | Falta em |
+|---|---|---|
+| `AJUSTE_BC` | `valores/vAjusteBC` | `FEVEREIRO_2026` |
+| `IMOVEL` | `IBSCBS/imovel` | `FEVEREIRO_2026` |
+| `BENS_MOVEIS` | `IBSCBS/bensMoveis` | `FEVEREIRO_2026` |
+| `CONDOMINIOS` | `IBSCBS/condominios` | `FEVEREIRO_2026` |
+| `DESTINATARIO_SEM_IBSCBS` | `dest` sem o grupo | `FEVEREIRO_2026` |
+
+`RECUSAR` (padrão) lança `IllegalStateException` dizendo como liberar. `OMITIR_COM_ALERTA` tira o
+grupo e devolve um `AlertaLeiaute` em `DpsMontada.alertas()`. **O padrão é recusar** porque todos os
+grupos de hoje mudam o imposto ou a operação declarada: sem o `vAjusteBC`, a Sefin calcula o ISSQN
+sobre a base cheia. Os campos da release 4 (`cAtvSN`, `regApIBSCBSSN`) entram aqui com padrão
+`OMITIR_COM_ALERTA`, como decidido em 24/12.
+
+**Decisão 2 — regra da norma com data.** `RegraVigencia` traz a data da norma; a aplicação pode
+mudá-la (o governo adia), não desligá-la — `null` volta à data da norma. A comparação é com a
+**competência** da DPS.
+
+| `RegraVigencia` | Data da norma | Efeito | Fonte |
+|---|---|---|---|
+| `IBSCBS_OBRIGATORIO_SIMPLES` | 01/01/2027 | optante do Simples (MEI ou ME/EPP) sem `ibsCbs(...)` → `IllegalStateException` | Anexo I 1.02, LEIAUTE DPS_NFS-e, linha 366 |
+
+> **A partir da competência de janeiro de 2027, a DPS de Comaho e MCamas precisa do grupo IBS/CBS.**
+> A receita da seção 9 ainda não o tem. Em `FEVEREIRO_2026` o grupo exige `cIndOp`
+> (`codigoIndicadorOperacao`), que a NT 009 tornou opcional. Os parâmetros (CST, `cClassTrib`,
+> `cIndOp`) são da contabilidade.
+
+`build()` e `build(leiaute)` continuam existindo e aplicam os padrões: recusam grupo sem suporte e
+usam a data da norma.
+
 **O que mudou da 1.01 para a 1.02** (para quem monta XML à mão; o `DpsBuilder` já cuida):
 `indDest` é obrigatório **na raiz da `infDPS`, em toda DPS** — `0` quando não há grupo IBS/CBS —, e
 `indDest`/`dest` saíram do `IBSCBS`; o `TVerNFSe` só aceita `1.02`; a chave de acesso pode ter letras
@@ -564,6 +633,7 @@ chamada**, com o nome do método e o código da regra.
 | `id()` | — | Id da DPS (45 posições); disponível antes de `build()` |
 | `build()` | — | XML não assinado no leiaute mais recente (`NT009_DEZEMBRO_2026`, versão 1.02) — em produção prefira `build(configuracao.leiaute(ambiente))` |
 | `build(LeiauteDps)` | — | XML não assinado no leiaute pedido; `FEVEREIRO_2026` é validado contra o XSD de fevereiro (seção 7) |
+| `montar(ConfiguracaoLeiaute)` | — | `DpsMontada` (XML, leiaute, alertas) com o leiaute do ambiente, o tratamento dos grupos sem suporte e as datas configuradas — o caminho para configuração em tempo de execução (seção 7) |
 
 `finNFSe` (finalidade) é preenchido automaticamente como `0` (NFS-e regular).
 
@@ -1158,7 +1228,7 @@ NFS-e, **sem rede e sem certificado**, no leiaute da NT 008 v1.02 (Anexo I).
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.2.0</version>
+    <version>1.3.0</version>
 </dependency>
 ```
 

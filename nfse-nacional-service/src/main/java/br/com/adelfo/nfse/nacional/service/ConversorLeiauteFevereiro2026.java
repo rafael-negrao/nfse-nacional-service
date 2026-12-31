@@ -78,8 +78,17 @@ final class ConversorLeiauteFevereiro2026 {
     private ConversorLeiauteFevereiro2026() {
     }
 
-    /** DPS da NT 009 (1.02), não assinada → mesma DPS no leiaute de fevereiro/2026, validada no XSD. */
+    /** Com o tratamento padrão de cada campo ({@link CampoSemSuporte#padrao()}): recusa. */
     static String converter(String xmlNt009) {
+        return converter(xmlNt009, ambiente -> LeiauteDps.FEVEREIRO_2026, new ArrayList<>());
+    }
+
+    /**
+     * DPS da NT 009 (1.02), não assinada → mesma DPS no leiaute de fevereiro/2026, validada no XSD.
+     * Grupo sem equivalente é recusado ou omitido conforme {@link ConfiguracaoLeiaute#semSuporte};
+     * cada omissão entra em {@code alertas}.
+     */
+    static String converter(String xmlNt009, ConfiguracaoLeiaute configuracao, List<AlertaLeiaute> alertas) {
         Document doc = ler(xmlNt009);
         doc.getDocumentElement().setAttribute("versao", VERSAO);
         Element infDps = filho(doc.getDocumentElement(), "infDPS");
@@ -88,7 +97,7 @@ final class ConversorLeiauteFevereiro2026 {
         }
         Element ibsCbs = filho(infDps, "IBSCBS");
 
-        recusarSemEquivalente(infDps, ibsCbs);
+        tratarSemEquivalente(infDps, ibsCbs, configuracao, alertas);
         moverFinalidade(infDps, ibsCbs);
         moverDestinatario(infDps, ibsCbs);
         moverDescricaoDoServico(infDps);
@@ -101,37 +110,51 @@ final class ConversorLeiauteFevereiro2026 {
         return xml;
     }
 
-    private static void recusarSemEquivalente(Element infDps, Element ibsCbs) {
-        if (filho(filho(infDps, "valores"), "vAjusteBC") != null) {
-            throw semEquivalente("ajuste de base de cálculo (vAjusteBC)",
-                    "lá eram vDedRed (ISSQN) e gReeRepRes (IBS/CBS), com outros códigos de tipo");
-        }
+    private static void tratarSemEquivalente(Element infDps, Element ibsCbs, ConfiguracaoLeiaute configuracao,
+                                             List<AlertaLeiaute> alertas) {
+        Element valores = filho(infDps, "valores");
+        tratar(CampoSemSuporte.AJUSTE_BC, valores, filho(valores, "vAjusteBC"),
+                "lá eram vDedRed (ISSQN) e gReeRepRes (IBS/CBS), com outros códigos de tipo", configuracao, alertas);
         if (ibsCbs == null) {
-            if (filho(infDps, "dest") != null) {
-                throw semEquivalente("destinatário (dest) sem o grupo IBS/CBS",
-                        "lá o destinatário só existia dentro do IBSCBS");
-            }
+            // Sem o grupo, moverDestinatario já descarta indDest/dest; aqui só se decide se pode.
+            tratar(CampoSemSuporte.DESTINATARIO_SEM_IBSCBS, null, filho(infDps, "dest"),
+                    "lá o destinatário só existia dentro do IBSCBS", configuracao, alertas);
             return;
         }
-        if (filho(ibsCbs, "condominios") != null) {
-            throw semEquivalente("grupo condominios do IBS/CBS", "o grupo não existia");
-        }
-        if (filho(ibsCbs, "imovel") != null) {
-            throw semEquivalente("grupo imovel do IBS/CBS", "a estrutura foi refeita pela NT 009");
-        }
-        if (filho(ibsCbs, "bensMoveis") != null) {
-            throw semEquivalente("grupo bensMoveis do IBS/CBS", "o grupo não existia");
-        }
+        tratar(CampoSemSuporte.CONDOMINIOS, ibsCbs, filho(ibsCbs, "condominios"),
+                "o grupo não existia", configuracao, alertas);
+        tratar(CampoSemSuporte.IMOVEL, ibsCbs, filho(ibsCbs, "imovel"),
+                "a estrutura foi refeita pela NT 009", configuracao, alertas);
+        tratar(CampoSemSuporte.BENS_MOVEIS, ibsCbs, filho(ibsCbs, "bensMoveis"),
+                "o grupo não existia", configuracao, alertas);
+        // Não é grupo a omitir, é campo obrigatório ausente: não há o que configurar.
         if (filho(ibsCbs, "cIndOp") == null) {
             throw new IllegalStateException("o leiaute de fevereiro/2026 exige cIndOp no grupo IBS/CBS"
                     + " (a NT 009 o tornou opcional): informe IbsCbsBuilder.codigoIndicadorOperacao");
         }
     }
 
-    private static IllegalStateException semEquivalente(String oQue, String porque) {
-        return new IllegalStateException(oQue + " não tem equivalente no leiaute de fevereiro/2026 ("
-                + porque + "). Em produção, emita pelo Emissor Nacional: a biblioteca ainda não envia"
-                + " para a rota /v2, a da NT 009");
+    /**
+     * Recusa ou omite (todas as ocorrências de) um grupo presente que fevereiro não comporta.
+     * {@code pai} nulo: o grupo some por outro caminho, e aqui só se registra o alerta.
+     */
+    private static void tratar(CampoSemSuporte campo, Element pai, Element grupo, String porque,
+                               ConfiguracaoLeiaute configuracao, List<AlertaLeiaute> alertas) {
+        if (grupo == null) {
+            return;
+        }
+        String mensagem = campo.descricao() + " (" + campo.grupo() + ") não tem equivalente no leiaute de"
+                + " fevereiro/2026: " + porque;
+        if (configuracao.semSuporte(campo) != TratamentoSemSuporte.OMITIR_COM_ALERTA) {
+            throw new IllegalStateException(mensagem + ". Escolha NT009_DEZEMBRO_2026 (rota /v2) ou configure "
+                    + campo + " como OMITIR_COM_ALERTA");
+        }
+        if (pai != null) {
+            for (Element e = grupo; e != null; e = filho(pai, grupo.getLocalName())) {
+                pai.removeChild(e);
+            }
+        }
+        alertas.add(new AlertaLeiaute(campo, LeiauteDps.FEVEREIRO_2026, mensagem + " — omitido"));
     }
 
     private static void moverFinalidade(Element infDps, Element ibsCbs) {
