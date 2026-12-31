@@ -751,6 +751,20 @@ não a NT nem a data:
   `NfseServiceImpl`): fevereiro em produção, o mais recente em produção restrita.
 - Acrescentar leiaute ao catálogo = MINOR; remover = MAJOR. Próximo previsto: release 4 da NT 009
   (Simples: `cAtvSN`, `regApIBSCBSSN`), ainda fora de qualquer XSD publicado.
+- **Decisões 1 e 2 (1.3.0), na mesma `ConfiguracaoLeiaute`, lidas a cada `DpsBuilder.montar(cfg)`:**
+  `semSuporte(CampoSemSuporte)` → `RECUSAR` | `OMITIR_COM_ALERTA` (o conversor de fevereiro tira o
+  grupo e devolve `AlertaLeiaute` em `DpsMontada`); `inicioVigencia(RegraVigencia)` → data da regra
+  contra a `dCompet` (`null` volta à norma: muda a data, não desliga). Também por properties
+  (`nfse.nacional.sem-suporte.*`, `nfse.nacional.vigencia.*`), que só mudam com restart.
+  **Padrão RECUSAR** para os grupos atuais — divergência consciente da decisão 1 de 24/12, que era
+  "omitir": todos mudam o imposto se tirados em silêncio (sem `vAjusteBC` a Sefin cobra ISSQN da
+  base cheia). Campos da R4 entram com padrão `OMITIR_COM_ALERTA`.
+- **`IBSCBS_OBRIGATORIO_SIMPLES` = 01/01/2027** (Anexo I 1.02, nota da linha 366 do LEIAUTE; não há
+  código de rejeição próprio). Por isso, **a partir de 01/01/2027, `ComahoEmiteParaMcamasIT` e
+  `EmitirECancelarNfseIT` param no `build`**: são do Simples, sem `ibsCbs`, com competência do dia.
+  É o comportamento certo; os parâmetros de IBS/CBS da receita são da contabilidade, e em
+  `FEVEREIRO_2026` o grupo exige `cIndOp`. `NfseDecisaoJudicialBuilder` usa `buildJaxb` e não passa
+  por essa regra.
 
 **Mudanças 1.01 → 1.02 que afetam a biblioteca:** `indDest` **1-1 na raiz da `infDPS`, em toda
 DPS** (o `DpsBuilder` põe `0` sem grupo IBS/CBS; `E0908` proíbe `dest` com `0`), e `indDest`/`dest`
@@ -857,7 +871,7 @@ Xerces falha de forma intermitente quando o módulo de schemas entra como jar.
 Java 21 e Maven 3.8+ (o Maven local já roda em 21 por padrão).
 
 ```bash
-mvn clean install              # build completo (236 testes), instala em ~/.m2
+mvn clean install              # build completo (248 testes), instala em ~/.m2
 TZ=UTC mvn clean install       # o servidor roda em UTC; rode assim antes de um deploy
 mvn clean install -DskipTests  # só empacota
 mvn clean compile              # regenera o JAXB do nfse-nacional-schemas

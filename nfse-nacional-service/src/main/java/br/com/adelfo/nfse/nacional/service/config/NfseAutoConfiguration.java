@@ -44,7 +44,8 @@ public class NfseAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean(ConfiguracaoLeiaute.class)
     public ConfiguracaoLeiaute configuracaoLeiaute(NfseProperties properties) {
-        return ConfiguracaoLeiaute.de(properties.getLeiauteProducao(), properties.getLeiauteProducaoRestrita());
+        return ConfiguracaoLeiaute.de(properties.getLeiauteProducao(), properties.getLeiauteProducaoRestrita(),
+                properties.getSemSuporte(), properties.getVigencia());
     }
 
     @Bean

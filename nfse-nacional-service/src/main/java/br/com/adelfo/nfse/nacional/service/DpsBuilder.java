@@ -38,6 +38,8 @@ import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Builder fluente da DPS (Declaração de Prestação de Serviços) — equivalente ao {@code NfeBuilder}
@@ -857,9 +859,15 @@ public final class DpsBuilder {
         return DataHoraFiscal.formatar(dhEmissao);
     }
 
+    /**
+     * Regras sem configuração da aplicação: cada grupo sem suporte com o seu padrão e as datas da
+     * norma. O leiaute vem sempre explícito, então o desta instância não é consultado.
+     */
+    private static final ConfiguracaoLeiaute REGRAS_PADRAO = ambiente -> LeiauteDps.maisRecente();
+
     /** XML da DPS no leiaute mais recente ({@link LeiauteDps#maisRecente()}), não assinado. */
     public String build() {
-        return serializar(buildJaxb());
+        return montar(LeiauteDps.maisRecente(), REGRAS_PADRAO).xml();
     }
 
     /**
@@ -873,8 +881,53 @@ public final class DpsBuilder {
      */
     public String build(LeiauteDps leiaute) {
         if (leiaute == null) throw new IllegalArgumentException("leiaute é obrigatório");
-        String xml = build();
-        return leiaute == LeiauteDps.FEVEREIRO_2026 ? ConversorLeiauteFevereiro2026.converter(xml) : xml;
+        return montar(leiaute, REGRAS_PADRAO).xml();
+    }
+
+    /**
+     * DPS montada pelo que a aplicação configurou — o caminho para quem configura em tempo de
+     * execução (uma tela, um banco): o leiaute do ambiente, o tratamento de cada grupo que ele não
+     * comporta e as datas de vigência das regras. A configuração é lida aqui, a cada chamada.
+     *
+     * @return o XML não assinado, o leiaute em que saiu (guarde-o com a nota: é a rota dela) e os
+     *         grupos omitidos
+     */
+    public DpsMontada montar(ConfiguracaoLeiaute configuracao) {
+        if (configuracao == null) throw new IllegalArgumentException("configuracao é obrigatória");
+        if (ambiente == null) throw new IllegalStateException("informe o ambiente antes de montar");
+        return montar(configuracao.leiaute(ambiente), configuracao);
+    }
+
+    private DpsMontada montar(LeiauteDps leiaute, ConfiguracaoLeiaute configuracao) {
+        validarVigencias(configuracao);
+        String xml = serializar(buildJaxb());
+        List<AlertaLeiaute> alertas = new ArrayList<>();
+        if (leiaute == LeiauteDps.FEVEREIRO_2026) {
+            xml = ConversorLeiauteFevereiro2026.converter(xml, configuracao, alertas);
+        }
+        return new DpsMontada(xml, leiaute, alertas);
+    }
+
+    /**
+     * Regras da norma com data ({@link RegraVigencia}), comparadas com a competência. A data vem da
+     * configuração; {@code null} volta à da norma — a regra não se desliga.
+     */
+    private void validarVigencias(ConfiguracaoLeiaute configuracao) {
+        if (competencia == null) {
+            return;   // buildJaxb recusa a DPS sem competência, com a mensagem própria
+        }
+        RegraVigencia regra = RegraVigencia.IBSCBS_OBRIGATORIO_SIMPLES;
+        boolean optanteSimples = "2".equals(opSimpNac) || "3".equals(opSimpNac);
+        if (optanteSimples && ibsCbs == null && !competencia.isBefore(inicio(regra, configuracao))) {
+            throw new IllegalStateException(regra.descricao() + " desde " + inicio(regra, configuracao)
+                    + " (" + regra.fonte() + "); competência " + competencia + ": informe ibsCbs(...)."
+                    + " Se a norma for adiada, mude a data em ConfiguracaoLeiaute.inicioVigencia(" + regra + ")");
+        }
+    }
+
+    private static LocalDate inicio(RegraVigencia regra, ConfiguracaoLeiaute configuracao) {
+        LocalDate configurada = configuracao.inicioVigencia(regra);
+        return configurada != null ? configurada : regra.dataDaNorma();
     }
 
     private TCDPS montarDps() {
