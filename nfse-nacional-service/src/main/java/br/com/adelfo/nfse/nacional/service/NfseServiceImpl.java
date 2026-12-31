@@ -39,6 +39,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Implementação da fachada sobre a API REST da Sefin Nacional.
@@ -84,10 +86,23 @@ public class NfseServiceImpl implements NfseService {
 
     private final CertificadoDigital certificado;
 
+    /** Escolhe o leiaute — e com ele a rota — de eventos e consultas, a cada operação. */
+    private final ConfiguracaoLeiaute configuracaoLeiaute;
+
+    /** Com o padrão da biblioteca ({@link ConfiguracaoLeiaute#padrao()}). */
     public NfseServiceImpl(CertificadoDigital certificado, NfseHttpClient httpClient) {
+        this(certificado, httpClient, ConfiguracaoLeiaute.padrao());
+    }
+
+    public NfseServiceImpl(CertificadoDigital certificado, NfseHttpClient httpClient,
+                           ConfiguracaoLeiaute configuracaoLeiaute) {
+        if (configuracaoLeiaute == null) {
+            throw new IllegalArgumentException("configuracaoLeiaute é obrigatória");
+        }
         this.certificado = certificado;
         this.httpClient = httpClient;
         this.signingService = new XmlSigningService(certificado);
+        this.configuracaoLeiaute = configuracaoLeiaute;
     }
 
     // -------------------------------------------------------------------------
@@ -101,7 +116,9 @@ public class NfseServiceImpl implements NfseService {
         ObjectNode corpo = objectMapper.createObjectNode();
         corpo.put(CAMPO_DPS_ENVIO, GZipBase64.comprimir(xmlAssinado));
 
-        JsonNode resposta = postJson(url(request.ambiente(), "/nfse"), corpo);
+        // A rota segue a versão que a DPS declara: em produção a 1.01 vai para /SefinNacional e a
+        // 1.02 para /v2, e trocar uma pela outra volta E1235.
+        JsonNode resposta = postJson(urlDaVersao(request.ambiente(), request.xmlDps(), "/nfse"), corpo);
 
         return new EmissaoResponse(
                 texto(resposta, CAMPO_CHAVE_ACESSO),
@@ -120,7 +137,8 @@ public class NfseServiceImpl implements NfseService {
         ObjectNode corpo = objectMapper.createObjectNode();
         corpo.put(CAMPO_NFSE_ENVIO, GZipBase64.comprimir(xmlAssinado));
 
-        JsonNode resposta = postJson(url(request.ambiente(), "/decisao-judicial/nfse"), corpo);
+        JsonNode resposta = postJson(
+                urlDaVersao(request.ambiente(), request.xmlNfse(), "/decisao-judicial/nfse"), corpo);
 
         return new EmissaoResponse(
                 texto(resposta, CAMPO_CHAVE_ACESSO),
@@ -285,7 +303,8 @@ public class NfseServiceImpl implements NfseService {
     @Override
     public ManifestacaoResponse manifestar(ManifestacaoRequest request) {
         String autor = autorDoEvento(request.autor());
-        String xmlPedido = EventoBuilder.manifestacao(request, autor);
+        String xmlPedido = EventoBuilder.manifestacao(request, autor,
+                configuracaoLeiaute.leiaute(request.ambiente()));
         String idPedido = EventoBuilder.idPedidoRegistroEvento(
                 request.chaveAcesso(), request.tipo().getCodigo());
 
@@ -302,7 +321,8 @@ public class NfseServiceImpl implements NfseService {
 
     @Override
     public CancelamentoResponse cancelar(CancelamentoRequest request) {
-        String xmlPedido = EventoBuilder.cancelamento(request, autorDoEvento(request.autor()));
+        String xmlPedido = EventoBuilder.cancelamento(request, autorDoEvento(request.autor()),
+                configuracaoLeiaute.leiaute(request.ambiente()));
         String idPedido = EventoBuilder.idPedidoRegistroEvento(
                 request.chaveAcesso(), EventoBuilder.EVENTO_CANCELAMENTO);
 
@@ -377,9 +397,32 @@ public class NfseServiceImpl implements NfseService {
     // Infraestrutura compartilhada
     // -------------------------------------------------------------------------
 
-    private static String url(TipoAmbiente ambiente, String caminho) {
-        return ambiente.getUrlSefinNacional() + caminho;
+    /**
+     * Rota do leiaute configurado para o ambiente — a de eventos e consultas, que não carregam um
+     * documento com versão. O pedido de evento sai na mesma versão (ver {@link EventoBuilder}).
+     */
+    private String url(TipoAmbiente ambiente, String caminho) {
+        return configuracaoLeiaute.leiaute(ambiente).urlSefin(ambiente) + caminho;
     }
+
+    /** Rota que aceita a versão declarada no elemento raiz do documento ({@code versao="1.0x"}). */
+    private static String urlDaVersao(TipoAmbiente ambiente, String xml, String caminho) {
+        return ambiente.getUrlSefinNacional(versaoDoDocumento(xml)) + caminho;
+    }
+
+    /** Atributo {@code versao} do elemento raiz — DPS e NFS-e o trazem obrigatório. */
+    static String versaoDoDocumento(String xml) {
+        Matcher m = VERSAO_DA_RAIZ.matcher(xml);
+        if (!m.find()) {
+            throw new IllegalArgumentException("o documento não declara o atributo versao no elemento raiz");
+        }
+        return m.group(1);
+    }
+
+    /** Primeira tag de elemento (pulando declaração e comentários) e o seu atributo versao. */
+    private static final Pattern VERSAO_DA_RAIZ =
+            Pattern.compile("^(?:\\s|<\\?[^>]*\\?>|<!--.*?-->)*<[^\\s>/!?]+[^>]*?\\sversao=\"([^\"]+)\"",
+                    Pattern.DOTALL);
 
     private static String encode(String valor) {
         return URLEncoder.encode(valor, StandardCharsets.UTF_8);

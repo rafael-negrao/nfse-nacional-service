@@ -81,7 +81,7 @@ class DataHoraFiscalTest {
     void dpsGeradaComJvmEmUtc_continuaValidaNoSchema() throws Exception {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
 
-        List<String> erros = ValidacaoXsd.erros("DPS_v1.01.xsd", dpsEmitidaAgora());
+        List<String> erros = ValidacaoXsd.erros("DPS_v1.02.xsd", dpsEmitidaAgora());
 
         assertEquals(List.of(), erros,
                 "foi exatamente assim que o build quebrou no servidor de produção");
@@ -95,7 +95,7 @@ class DataHoraFiscalTest {
                 TipoAmbiente.PRODUCAO_RESTRITA, CHAVE, TipoManifestacao.CONFIRMACAO_TOMADOR),
                 "06169966000133");
 
-        assertEquals(List.of(), ValidacaoXsd.erros("pedRegEvento_v1.01.xsd", xml));
+        assertEquals(List.of(), ValidacaoXsd.erros("pedRegEvento_v1.02.xsd", xml));
     }
 
     @Test

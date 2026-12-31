@@ -15,7 +15,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Valida a NFS-e do fluxo de decisão administrativa/judicial contra o XSD oficial
- * {@code NFSe_v1.01.xsd}.
+ * {@code NFSe_v1.02.xsd}.
  */
 class NfseDecisaoJudicialBuilderTest {
 
@@ -44,7 +44,7 @@ class NfseDecisaoJudicialBuilderTest {
     }
 
     private static void validar(String xml) throws Exception {
-        List<String> erros = ValidacaoXsd.erros("NFSe_v1.01.xsd", xml).stream()
+        List<String> erros = ValidacaoXsd.erros("NFSe_v1.02.xsd", xml).stream()
                 .filter(msg -> !ehViolacaoEsperada(msg))
                 .toList();
         assertEquals(List.of(), erros, "XML deve ser válido no XSD oficial");
@@ -54,7 +54,7 @@ class NfseDecisaoJudicialBuilderTest {
     void asUnicasViolacoesDeSchema_saoAsEsperadas() throws Exception {
         // Fixa exatamente quais violações o documento não assinado carrega. Se aparecer outra, o
         // filtro acima deixa de mascarar e este teste falha.
-        List<String> todas = ValidacaoXsd.erros("NFSe_v1.01.xsd", completa().build());
+        List<String> todas = ValidacaoXsd.erros("NFSe_v1.02.xsd", completa().build());
 
         assertTrue(todas.stream().allMatch(NfseDecisaoJudicialBuilderTest::ehViolacaoEsperada),
                 "violação inesperada: " + todas);
@@ -175,7 +175,7 @@ class NfseDecisaoJudicialBuilderTest {
     void aDpsFicaEmbutidaNaNfse() {
         String xml = completa().build();
 
-        assertTrue(xml.contains("<DPS versao=\"1.01\">"), "a NFS-e carrega a DPS dentro dela");
+        assertTrue(xml.contains("<DPS versao=\"1.02\">"), "a NFS-e carrega a DPS dentro dela");
         assertTrue(xml.contains("<infDPS Id=\"DPS"), "e a DPS mantém o próprio Id");
     }
 

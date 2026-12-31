@@ -41,12 +41,16 @@ import java.util.List;
  *   <li>{@code cNBS} e {@code cIntContrib} — na NT 009, antes de {@code xDescServ}; em fevereiro,
  *       depois;</li>
  *   <li>{@code CST} e {@code cClassTrib} — na NT 009, direto em {@code IBSCBS/valores/trib}; em
- *       fevereiro, dentro de {@code trib/gIBSCBS}, então obrigatório.</li>
+ *       fevereiro, dentro de {@code trib/gIBSCBS}, então obrigatório;</li>
+ *   <li>{@code indDest} e {@code dest} — na 1.02, na raiz da {@code infDPS}, e {@code indDest}
+ *       obrigatório em toda DPS; em fevereiro, dentro do {@code IBSCBS}. Sem o grupo, somem;</li>
+ *   <li>o atributo {@code versao} — {@code 1.02} vira {@code 1.01}: cada pacote só aceita o seu.</li>
  * </ul>
  *
  * <p>O que mudou de estrutura é recusado, com o nome do grupo: {@code vAjusteBC} (em fevereiro
  * eram {@code vDedRed} e {@code gReeRepRes}, com outros códigos de tipo), o {@code imovel}
- * reestruturado, {@code bensMoveis} (não existia) e {@code IBSCBS} sem {@code cIndOp} (era
+ * reestruturado, {@code bensMoveis} e {@code condominios} (não existiam), destinatário sem o grupo
+ * {@code IBSCBS} (não teria onde ficar) e {@code IBSCBS} sem {@code cIndOp} (era
  * obrigatório). O resto — tomador sem {@code xNome}, CNPJ com letras — é apanhado pela validação
  * contra o XSD de fevereiro, que roda em toda conversão. Antes a rejeição seria um {@code E1235} da
  * Sefin, numa emissão de produção.
@@ -56,6 +60,9 @@ import java.util.List;
 final class ConversorLeiauteFevereiro2026 {
 
     private static final String NS = MarshallerNfse.NS_NFSE;
+
+    /** {@code TVerNFSe} do pacote de fevereiro: {@code 1\.00|1\.01}. */
+    static final String VERSAO = "1.01";
 
     /** Pacote {@code NFSe-ESQUEMAS_XSD-v1.01-20260209}, publicado pelo módulo de schemas só para validação. */
     private static final String PASTA_XSD = "/xsd/fevereiro-2026/";
@@ -71,9 +78,10 @@ final class ConversorLeiauteFevereiro2026 {
     private ConversorLeiauteFevereiro2026() {
     }
 
-    /** DPS da NT 009, não assinada → mesma DPS no leiaute de fevereiro/2026, validada no XSD. */
+    /** DPS da NT 009 (1.02), não assinada → mesma DPS no leiaute de fevereiro/2026, validada no XSD. */
     static String converter(String xmlNt009) {
         Document doc = ler(xmlNt009);
+        doc.getDocumentElement().setAttribute("versao", VERSAO);
         Element infDps = filho(doc.getDocumentElement(), "infDPS");
         if (infDps == null) {
             throw new IllegalArgumentException("o XML não é uma DPS: falta infDPS");
@@ -82,6 +90,7 @@ final class ConversorLeiauteFevereiro2026 {
 
         recusarSemEquivalente(infDps, ibsCbs);
         moverFinalidade(infDps, ibsCbs);
+        moverDestinatario(infDps, ibsCbs);
         moverDescricaoDoServico(infDps);
         if (ibsCbs != null) {
             moverSituacaoTributaria(ibsCbs);
@@ -98,7 +107,14 @@ final class ConversorLeiauteFevereiro2026 {
                     "lá eram vDedRed (ISSQN) e gReeRepRes (IBS/CBS), com outros códigos de tipo");
         }
         if (ibsCbs == null) {
+            if (filho(infDps, "dest") != null) {
+                throw semEquivalente("destinatário (dest) sem o grupo IBS/CBS",
+                        "lá o destinatário só existia dentro do IBSCBS");
+            }
             return;
+        }
+        if (filho(ibsCbs, "condominios") != null) {
+            throw semEquivalente("grupo condominios do IBS/CBS", "o grupo não existia");
         }
         if (filho(ibsCbs, "imovel") != null) {
             throw semEquivalente("grupo imovel do IBS/CBS", "a estrutura foi refeita pela NT 009");
@@ -130,6 +146,33 @@ final class ConversorLeiauteFevereiro2026 {
             // Em fevereiro o campo só existe dentro do IBSCBS; fora dele a nota é regular por omissão.
             throw new IllegalStateException("finNFSe " + finNfse.getTextContent()
                     + " exige o grupo IBS/CBS no leiaute de fevereiro/2026");
+        }
+    }
+
+    /**
+     * {@code indDest}/{@code dest} da raiz para dentro do {@code IBSCBS}, logo antes de
+     * {@code valores} — em fevereiro vêm depois de {@code tpEnteGov} e antes de {@code imovel}, e o
+     * {@code imovel} já foi recusado. Sem o grupo, o {@code indDest} (que a 1.02 exige em toda DPS)
+     * some, como o {@code finNFSe}.
+     */
+    private static void moverDestinatario(Element infDps, Element ibsCbs) {
+        Element indDest = filho(infDps, "indDest");
+        Element dest = filho(infDps, "dest");
+        if (indDest != null) {
+            infDps.removeChild(indDest);
+        }
+        if (dest != null) {
+            infDps.removeChild(dest);
+        }
+        if (ibsCbs == null) {
+            return;
+        }
+        Element valores = filho(ibsCbs, "valores");
+        if (indDest != null) {
+            ibsCbs.insertBefore(indDest, valores);
+        }
+        if (dest != null) {
+            ibsCbs.insertBefore(dest, valores);
         }
     }
 

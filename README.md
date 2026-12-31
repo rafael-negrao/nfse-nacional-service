@@ -20,7 +20,7 @@ armadilhas já encontradas contra o ambiente real.
 | Emissão | **validada em produção restrita** (27/10/2026); em produção, ainda para no CNC de São Paulo |
 | Cancelamento | **validado em produção restrita**, inclusive a consulta do evento |
 | Manifestação | implementada e validada contra os XSDs oficiais, **ainda sem resposta da Sefin** |
-| Leiaute | **fevereiro/2026** (NT 004 v2.0), o que a rota de produção `/SefinNacional` aceita, e **NT 009/2026** (pacote de 20/10/2026), para produção restrita — `DpsBuilder.build(LeiauteDps.vigente(...))` escolhe pelo ambiente. A rota `/v2` de produção (NT 009 1.02, desde 08/12/2026) ainda não é suportada |
+| Leiaute | catálogo `LeiauteDps`: **fevereiro/2026** (1.01, rota `/SefinNacional` de produção) e **NT 009 de 08/12/2026** (1.02, produção restrita e rota `/v2` de produção). A aplicação escolhe por ambiente (`nfse.nacional.leiaute-producao` ou `@Bean ConfiguracaoLeiaute`); a rota sai da versão do XML |
 | DANFSE | **gerado localmente** pelo módulo opcional `nfse-nacional-danfse`, conforme a NT 008/2026 — a API nacional foi suspensa |
 
 O ciclo de escrita — emitir, consultar, cancelar e consultar o evento — está validado de ponta a
@@ -58,7 +58,7 @@ Declare o `nfse-nacional-service` — schemas e client vêm por transitividade:
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-service</artifactId>
-    <version>1.1.1</version>
+    <version>1.2.0</version>
 </dependency>
 ```
 
@@ -68,7 +68,7 @@ E o `nfse-nacional-danfse` só se for gerar o PDF da nota (traz OpenPDF e ZXing)
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.1.1</version>
+    <version>1.2.0</version>
 </dependency>
 ```
 

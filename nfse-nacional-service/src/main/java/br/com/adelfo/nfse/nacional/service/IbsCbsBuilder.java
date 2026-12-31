@@ -30,6 +30,8 @@ import java.util.List;
  * {@code infDPS} — o {@link DpsBuilder} o preenche —, e os documentos de reembolso, repasse e
  * ressarcimento ({@code gReeRepRes}) foram fundidos ao ajuste de base de cálculo em
  * {@code valores/vAjusteBC}, que o {@link DpsBuilder} monta a partir de {@link DocumentoAjusteBC}.
+ * Na versão 1.02 (release 2 da NT 009), {@code indDest} e {@code dest} também subiram para a raiz:
+ * continuam sendo informados aqui, e o {@link DpsBuilder} os posiciona.
  *
  * <pre>
  * dpsBuilder.ibsCbs(IbsCbsBuilder.novo()
@@ -190,15 +192,11 @@ public final class IbsCbsBuilder {
         grupo.setCIndOp(cIndOp);
         grupo.setTpOper(tpOper);
         grupo.setTpEnteGov(tpEnteGov);
-        grupo.setIndDest(indDest);
 
         if (!nfseReferenciadas.isEmpty()) {
             TCInfoRefNFSe ref = new TCInfoRefNFSe();
             ref.getRefNFSe().addAll(nfseReferenciadas);
             grupo.setGRefNFSe(ref);
-        }
-        if (destinatario != null) {
-            grupo.setDest(montarDestinatario());
         }
         if (imovel != null) {
             grupo.setImovel(montarImovel());
@@ -206,6 +204,19 @@ public final class IbsCbsBuilder {
         grupo.setValores(montarValores());
 
         return grupo;
+    }
+
+    /**
+     * {@code indDest} da raiz da {@code infDPS} — na 1.02 ele saiu deste grupo, mas segue sendo
+     * declarado aqui. Só tem valor depois de {@link #build()}, que o exige.
+     */
+    String indicadorDestinatario() {
+        return indDest;
+    }
+
+    /** Grupo {@code dest} da raiz da {@code infDPS}, ou {@code null} quando {@code indDest = 0}. */
+    TCRTCInfoDest destinatario() {
+        return destinatario == null ? null : montarDestinatario();
     }
 
     private TCRTCInfoDest montarDestinatario() {

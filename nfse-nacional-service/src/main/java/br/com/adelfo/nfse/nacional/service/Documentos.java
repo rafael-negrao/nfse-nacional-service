@@ -167,6 +167,12 @@ public final class Documentos {
         return comTamanhoExato(valor, 8, campo, "CEP");
     }
 
+    /** {@code TSChaveNFSe} da 1.02 sem o DV — as 49 posições sobre as quais ele é calculado. */
+    private static final String PADRAO_CHAVE_ACESSO_BASE = "[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}";
+
+    /** {@code TSChaveNFSe} da 1.02. */
+    public static final String PADRAO_CHAVE_ACESSO = PADRAO_CHAVE_ACESSO_BASE + "[0-9]";
+
     /**
      * Chave de acesso de NFS-e: 50 posições, com a última conferida.
      *
@@ -174,24 +180,27 @@ public final class Documentos {
      * NFS-e substituída e de NFS-e vinculada ao IBS/CBS. Conferir em toda chave que entra pega o
      * erro de digitação antes de virar rejeição.
      *
-     * <p>Com a NT 009/2026 as 14 posições da inscrição federal podem trazer o CNPJ alfanumérico.
-     * Elas são as posições <b>10 a 23</b> — cMun (7) + ambGer (1) + tipo de inscrição (1) vêm
-     * antes —, como diz o {@code TSIdNFSe} ({@code NFS[0-9]{9}[0-9A-Z]{14}[0-9]{27}}).
+     * <p>Letras em dois trechos, como diz o {@code TSChaveNFSe} da versão 1.02
+     * ({@code [0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9]}):
+     * <ul>
+     *   <li>posições <b>10 a 23</b>, a inscrição federal — o CNPJ alfanumérico; cMun (7) + ambGer (1)
+     *       + tipo de inscrição (1) vêm antes;</li>
+     *   <li>posições <b>46 a 49</b>, o fim do código numérico. A Sefin já as preenche com letras:
+     *       {@code …0000011DUZ1}, produção restrita, 31/12/2026, a primeira nota na 1.02. Recusar
+     *       letra ali derrubava consulta e cancelamento da nota que acabara de ser emitida.</li>
+     * </ul>
      *
-     * <p><b>Divergência no XSD da NT 009:</b> o {@code TSChaveNFSe} diz
-     * {@code [0-9]{6}([0-9A-Z]{14})[0-9]{30}}, letras nas posições 7 a 20. É o pattern da chave da
-     * <b>NF-e</b> (cUF 2 + AAMM 4 + CNPJ 14), copiado sem ajuste, e contradiz o próprio
-     * {@code TSIdNFSe}. Aqui vale o leiaute da chave; um CNPJ com letra na 12ª posição produziria
-     * chave que aquele pattern recusa, e isso é defeito do schema, não da chave.
+     * <p>O pacote de 20/10/2026 tinha o pattern da chave da NF-e ({@code [0-9]{6}([0-9A-Z]{14})[0-9]{30}}),
+     * letras nas posições 7 a 20; a 1.02 o corrigiu.
      */
     public static String chaveAcesso(String valor, String campo) {
         String digitos = alfanumerico(valor);
         if (digitos == null) {
             return null;
         }
-        if (!digitos.matches("[0-9]{9}[0-9A-Z]{14}[0-9]{27}")) {
-            throw new IllegalArgumentException(campo + ": chave de acesso deve ter 50 posições, só "
-                    + "dígitos fora da inscrição federal (posições 10 a 23); recebido \"" + valor
+        if (!digitos.matches(PADRAO_CHAVE_ACESSO)) {
+            throw new IllegalArgumentException(campo + ": chave de acesso deve ter 50 posições, letras só"
+                    + " na inscrição federal (10 a 23) e no fim do código (46 a 49); recebido \"" + valor
                     + "\" (" + digitos.length() + " posições)");
         }
         recusarRepetidos(digitos, campo, "chave de acesso");
@@ -211,13 +220,12 @@ public final class Documentos {
      * <p>Módulo 11 com pesos de 2 a 9 da direita para a esquerda; resto 0 ou 1 resulta em dígito 0.
      * É o mesmo algoritmo da chave da NF-e, e foi conferido contra uma NFS-e real de produção.
      *
-     * <p>Letras do CNPJ alfanumérico valem {@code ASCII − 48}, como no DV do próprio CNPJ — que
-     * para dígitos é o valor de sempre. <b>Não confirmado para a NFS-e:</b> é a regra que a
-     * NF-e adotou para a chave com CNPJ alfanumérico, e nenhuma chave real com letras foi
-     * conferida ainda.
+     * <p>Letras valem {@code ASCII − 48}, como no DV do CNPJ alfanumérico — que para dígitos é o
+     * valor de sempre. <b>Confirmado em 31/12/2026</b> contra uma chave real com letras no código
+     * ({@code 3550308225455989300013900000000001532612000011DUZ1}, DV 1).
      */
     public static int digitoVerificadorChaveAcesso(String base) {
-        if (base == null || !base.matches("[0-9]{9}[0-9A-Z]{14}[0-9]{26}")) {
+        if (base == null || !base.matches(PADRAO_CHAVE_ACESSO_BASE)) {
             throw new IllegalArgumentException(
                     "a base da chave de acesso tem 49 posições; recebido: " + base);
         }

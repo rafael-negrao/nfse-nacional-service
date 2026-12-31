@@ -69,20 +69,22 @@ class LeiauteDpsTest {
         String nt009 = comaho().build();
         String fevereiro = comaho().build(LeiauteDps.FEVEREIRO_2026);
 
-        assertEquals(List.of(), ValidacaoXsd.erros("DPS_v1.01.xsd", nt009));
+        assertEquals(List.of(), ValidacaoXsd.erros("DPS_v1.02.xsd", nt009));
         assertFalse(ConversorLeiauteFevereiro2026.erros(nt009).isEmpty());
-        assertFalse(ValidacaoXsd.erros("DPS_v1.01.xsd", fevereiro).isEmpty());
+        assertFalse(ValidacaoXsd.erros("DPS_v1.02.xsd", fevereiro).isEmpty());
     }
 
     @Test
     void conversaoSoMudaPosicoes() {
-        // Mesmos elementos, mesmos valores — muda a ordem, e o finNFSe 0 some sem o grupo IBS/CBS.
-        // A mesma instância, para o dhEmi (tirado do relógio) ser igual nas duas.
+        // Mesmos elementos, mesmos valores — muda a ordem, e finNFSe 0 e indDest 0 somem sem o grupo
+        // IBS/CBS. A mesma instância, para o dhEmi (tirado do relógio) ser igual nas duas.
         DpsBuilder dps = comaho();
         String nt009 = dps.build();
         String fevereiro = dps.build(LeiauteDps.FEVEREIRO_2026);
 
-        assertEquals(ordenado(nt009.replace("<finNFSe>0</finNFSe>", "")), ordenado(fevereiro));
+        assertEquals(ordenado(nt009.replace("<finNFSe>0</finNFSe>", "").replace("<indDest>0</indDest>", "")
+                        .replace("versao=\"1.02\"", "versao=\"1.01\"")),
+                ordenado(fevereiro));
     }
 
     @Test
@@ -155,7 +157,7 @@ class LeiauteDpsTest {
             assertEquals(LeiauteDps.FEVEREIRO_2026, LeiauteDps.vigente(TipoAmbiente.PRODUCAO, data),
                     data.toString());
         }
-        assertEquals(LeiauteDps.NT009_OUTUBRO_2026,
+        assertEquals(LeiauteDps.NT009_DEZEMBRO_2026,
                 LeiauteDps.vigente(TipoAmbiente.PRODUCAO_RESTRITA, LocalDate.of(2026, 11, 4)));
     }
 

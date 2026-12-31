@@ -80,10 +80,11 @@ GroupId `br.com.adelfo.nfse.nacional`, versão `1.0.0`. Pacote-raiz idem.
 
 **Emissão em produção dependia de duas coisas; a primeira a biblioteca já resolve:**
 
-1. **Leiaute.** A rota de produção que a biblioteca usa (`/SefinNacional`) valida o leiaute de
-   **fevereiro/2026** (NT 004 v2.0) — **também depois de 01/12/2026**; produção restrita está na
-   NT 009. `dps.build(LeiauteDps.vigente(ambiente, LocalDate.now()))` escolhe pelo ambiente. O de
-   fevereiro foi **aceito pela Sefin de produção em 04/11/2026** (ver seção 7, "Leiaute").
+1. **Leiaute.** Produção tem **duas rotas** desde 08/12/2026: `/SefinNacional` (1.01, leiaute de
+   fevereiro/2026) e `/v2` (1.02, NT 009); produção restrita tem uma só, na 1.02. **A aplicação
+   escolhe** o leiaute de cada ambiente (`nfse.nacional.leiaute-producao` ou um
+   `@Bean ConfiguracaoLeiaute`), e a biblioteca manda para a rota certa. Fevereiro foi aceito em
+   produção em 04/11/2026; a 1.02, em produção restrita em 31/12/2026 (ver seção 7, "Leiaute").
 2. **Cadastro em São Paulo.** Até outubro de 2026 São Paulo não tinha migrado os contribuintes
    para o Emissor Nacional em produção, e a emissão voltava `E0084`/`E0120`. **Em 04/11/2026 a
    Comaho emitiu e cancelou em produção pela biblioteca** — ver abaixo. As notas antigas, emitidas
@@ -95,9 +96,8 @@ sistema municipal fica só para consulta e para emissão retroativa de fatos ger
 31/10/2026. Em 28/10 e em **04/11/2026** o convênio de SP em produção respondia situação `0` — e
 mesmo assim, em 04/11, a Comaho emitiu em produção: **o convênio não acompanha a migração**.
 
-> **Produção.** Desde 01/11/2026 a emissão é obrigatória pelo Emissor Nacional, e a rota de produção
-> valida o leiaute de fevereiro. Gere a DPS com `build(LeiauteDps.FEVEREIRO_2026)` ou
-> `vigente(...)`, que dá o mesmo resultado em produção. Não há ambiente de teste para esse leiaute —
+> **Produção.** Desde 01/11/2026 a emissão é obrigatória pelo Emissor Nacional. Com
+> `FEVEREIRO_2026` a DPS vai para `/SefinNacional`; não há ambiente de teste para esse leiaute —
 > produção restrita está na NT 009. Em 04/11/2026 a receita da Comaho (seção 9)
 > passou na Sefin de produção nesse leiaute (`nNFSe 2`, cancelada em seguida), **sem** IM do
 > prestador, endereço do tomador nem `piscofins` — campos que o Emissor Web acrescenta.
@@ -133,14 +133,14 @@ mvn clean install            # 197 testes, ~10 s, sem rede
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-service</artifactId>
-    <version>1.1.1</version>
+    <version>1.2.0</version>
 </dependency>
 
 <!-- só se for gerar o PDF; traz OpenPDF e ZXing -->
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.1.1</version>
+    <version>1.2.0</version>
 </dependency>
 ```
 
@@ -297,6 +297,7 @@ reinicie a aplicação (o bean é criado uma vez). Confira a validade com
 |---|---|---|
 | `nfseHttpClient` | `NfseHttpClient` | sim, `@ConditionalOnMissingBean` |
 | `nfseService` | `NfseService` | sim |
+| `configuracaoLeiaute` | `ConfiguracaoLeiaute` | sim — é assim que uma tela de configuração escolhe o leiaute (seção 7) |
 | `parametrosMunicipaisService` | `ParametrosMunicipaisService` | sim |
 
 `DanfseService` **não** é bean automático (o módulo danfse não tem autoconfiguration). Declare-o
@@ -312,7 +313,16 @@ public DanfseService danfseService() { return new DanfseService(); }   // thread
 ```properties
 nfse.nacional.connection-timeout-ms=10000   # padrão 10000
 nfse.nacional.read-timeout-ms=30000         # padrão 30000
+
+# Leiaute por ambiente (seção 7). Produção NÃO tem padrão: sem esta linha, toda operação de
+# produção falha com a instrução de configurar. Produção restrita usa o mais recente.
+nfse.nacional.leiaute-producao=FEVEREIRO_2026            # ou NT009_DEZEMBRO_2026 → rota /v2
+nfse.nacional.leiaute-producao-restrita=NT009_DEZEMBRO_2026
 ```
+
+> **Ao subir para a 1.2.0:** acrescente `nfse.nacional.leiaute-producao` à configuração de produção.
+> O SGA já lia esse mesmo nome com `@Value` para montar a DPS; agora a biblioteca também o lê, para
+> escolher a rota e a versão do pedido de cancelamento.
 
 ---
 
@@ -322,7 +332,9 @@ nfse.nacional.read-timeout-ms=30000         # padrão 30000
 CertificadoDigital cert = CertificadoDigital.comTruststoreCapturaDosServidores(pfx, senha,
         "sefin.nfse.gov.br", "adn.nfse.gov.br");
 NfseHttpClient http = new NfseHttpClient(cert, Duration.ofSeconds(10), Duration.ofSeconds(30));
-NfseService nfse = new NfseServiceImpl(cert, http);
+NfseService nfse = new NfseServiceImpl(cert, http,
+        ConfiguracaoLeiaute.de(LeiauteDps.FEVEREIRO_2026, null));   // produção; restrita = mais recente
+// new NfseServiceImpl(cert, http) usa ConfiguracaoLeiaute.padrao(): fevereiro em produção
 ParametrosMunicipaisService parametros = new ParametrosMunicipaisServiceImpl(http);
 DanfseService danfse = new DanfseService();
 ```
@@ -380,37 +392,71 @@ String xmlNfse = resp.xmlNfse();       // GUARDE: é o documento fiscal
 
 ### Leiaute — qual versão de XML cada ambiente aceita
 
-Os dois pacotes de schema chamam-se `v1.01` e a DPS declara `versao="1.01"` nos dois: **o número da
-versão não diz qual leiaute o servidor espera**. Quem diz é o ambiente — e, desde 08/12/2026, a rota:
+**Quem escolhe é a aplicação, por ambiente; a rota sai da versão.** O governo publica o leiaute em
+releases, adia datas e, em 08/12/2026, abriu uma rota nova em produção em vez de trocar a antiga.
+Por isso a escolha saiu do código da biblioteca:
 
-| `LeiauteDps` | Pacote | Aceito em |
-|---|---|---|
-| `FEVEREIRO_2026` | `NFSe-ESQUEMAS_XSD-v1.01-20260209` (NT 004 v2.0) | **produção**, rota `/SefinNacional` — a da biblioteca, sem data de desligamento |
-| `NT009_OUTUBRO_2026` | `NFSe-ESQUEMAS_XSD-PRODREST-v1.01-20261020` | produção restrita (validado até 04/11/2026); **não** em produção |
-
-```java
-LeiauteDps leiaute = LeiauteDps.vigente(ambiente, LocalDate.now());  // produção → FEVEREIRO_2026
-String xmlDps = dps.build(leiaute);
-// build() sem argumento = NT009_OUTUBRO_2026 — nunca use em produção
+```
+ aplicação (properties ou tela)          biblioteca                          Sefin
+ ─────────────────────────────           ──────────────────────────          ─────────────────────────
+ produção          = FEVEREIRO_2026  ──► DPS versao="1.01"         ──►  /SefinNacional   (só 1.01)
+                   = NT009_DEZEMBRO_2026 ► DPS versao="1.02"        ──►  /v2              (só 1.02)
+ produção restrita = NT009_DEZEMBRO_2026 ► DPS versao="1.02"        ──►  /API/SefinNacional (só 1.02)
 ```
 
-> **Corrigido na 1.1.1.** Até a 1.1.0, `vigente` trocava produção para a NT 009 em 01/12/2026, e a
-> Sefin recusava com `E1235` (MCamas, 01 e 03/12/2026). Produção não trocou de leiaute na mesma
-> rota: desde 08/12/2026 há **duas rotas** — `/SefinNacional`, que segue só na 1.01 de fevereiro, e
-> `https://sefin.nfse.gov.br/v2/`, com a NT 009 **1.02** (pacote de 08/12, diferente do de 20/10).
-> A biblioteca ainda não fala com a `/v2`; a data de desligar a 1.01 virá em nova NT. Na 1.1.1,
-> `vigente` devolve `FEVEREIRO_2026` em produção para qualquer data, e
-> `LeiauteDps.INICIO_NT009_EM_PRODUCAO` ficou obsoleta.
->
-> **Produção restrita** já recebeu as releases 2 (24/11) e 3 (08/12) da NT 009; o pacote de 20/10
-> compilado aqui pode estar sendo recusado lá com `E1235`. Corrigir isso exige compilar o pacote de
-> 08/12 — próximo passo da biblioteca.
+O catálogo (`LeiauteDps.catalogo()`):
+
+| `LeiauteDps` | Versão | Pacote | Rotas |
+|---|---|---|---|
+| `FEVEREIRO_2026` | 1.01 | `NFSe-ESQUEMAS_XSD-v1.01-20260209` (NT 004 v2.0) | produção `/SefinNacional` — sem data de desligamento; emitido em 04/11/2026 |
+| `NT009_DEZEMBRO_2026` | 1.02 | `NFSe-ESQUEMAS_XSD-PRODREST-v1.02-20261208` (NT 009 releases 1 a 3) | produção restrita (emitido em 31/12/2026) e produção `/v2` (**ainda não exercitado**) |
+| ~~`NT009_OUTUBRO_2026`~~ | — | obsoleto: o pacote de 20/10 não é aceito em lugar nenhum; o nome gera o mesmo que `NT009_DEZEMBRO_2026` | — |
+
+```java
+@Autowired ConfiguracaoLeiaute configuracao;       // das properties, ou o seu @Bean
+
+LeiauteDps leiaute = configuracao.leiaute(ambiente);
+nfse.emitir(new EmissaoRequest(ambiente, dps.build(leiaute)));   // a rota sai do versao do XML
+nfse.cancelar(CancelamentoRequest.de(ambiente, chave, "1", motivo)); // rota e versão do configurado
+```
+
+- **A emissão segue a versão do XML.** `emitir` lê o `versao` da DPS e manda para a rota que o
+  aceita; DPS 1.01 em produção restrita é recusada antes do envio (`IllegalArgumentException`).
+- **Eventos e consultas seguem a configuração**: o pedido de cancelamento sai na versão do leiaute
+  configurado para o ambiente, e vai para a rota dele.
+- **Configuração conferida ao subir:** `ConfiguracaoLeiaute.de(...)` recusa um leiaute que o
+  ambiente não aceita (por exemplo, `FEVEREIRO_2026` em produção restrita).
+- **Tela de configuração:** exponha um `@Bean ConfiguracaoLeiaute` que leia do banco. A fachada o
+  consulta a cada operação, então a troca vale sem reiniciar. `LeiauteDps.catalogo()` lista as
+  opções, com `versao()`, `pacote()`, `normas()` e `aceitoEm(ambiente)` para montar a tela.
+
+```java
+@Bean
+ConfiguracaoLeiaute configuracaoLeiaute(ParametroRepository repo) {
+    return ambiente -> LeiauteDps.valueOf(repo.valor("leiaute." + ambiente));  // lido a cada operação
+}
+```
+
+`LeiauteDps.vigente(ambiente, data)` continua existindo: devolve `FEVEREIRO_2026` em produção e o
+mais recente em produção restrita. É o padrão de quem instancia `NfseServiceImpl` sem configuração.
+
+> **Histórico.** Até a 1.1.0, `vigente` trocava produção para a NT 009 em 01/12/2026, e a Sefin
+> recusava com `E1235` (MCamas, 01 e 03/12/2026): a NT 009 não chegou a `/SefinNacional`, foi para
+> a `/v2`. A 1.1.1 fixou fevereiro em produção; a 1.2.0 compila a 1.02 e passa a escolha à aplicação.
+
+**O que mudou da 1.01 para a 1.02** (para quem monta XML à mão; o `DpsBuilder` já cuida):
+`indDest` é obrigatório **na raiz da `infDPS`, em toda DPS** — `0` quando não há grupo IBS/CBS —, e
+`indDest`/`dest` saíram do `IBSCBS`; o `TVerNFSe` só aceita `1.02`; a chave de acesso pode ter letras
+nas posições 46 a 49 (seção 17). Novos e opcionais: `condominios`, `emitRepres` (na NFS-e), no
+comércio exterior `nFatura`/`vFatura`/`nDUIMP`/`nDUE`/`nContCambio` (saíram `vServMoeda`, `nDI` e
+`nRE`). A interface do `IbsCbsBuilder` não mudou: o destinatário segue sendo informado nele.
 
 **Como o leiaute de fevereiro é gerado.** A DPS é montada na NT 009 e convertida antes da
 assinatura. Na DPS sem ajuste de base de cálculo e sem imóvel — o perfil da Comaho —, a diferença é
 de posição: `finNFSe` sai da raiz (vai para dentro do `IBSCBS`, ou some se não houver o grupo),
 `cNBS`/`cIntContrib` passam para depois de `xDescServ`, e `CST`/`cClassTrib` descem para
-`IBSCBS/valores/trib/gIBSCBS`. O XML convertido é **validado contra o XSD de fevereiro** em todo
+`IBSCBS/valores/trib/gIBSCBS`, `indDest`/`dest` voltam para dentro do `IBSCBS` (ou somem sem o
+grupo), e `versao` vira `1.01`. O XML convertido é **validado contra o XSD de fevereiro** em todo
 `build`; o que não couber lança `IllegalStateException` citando `E1235`, em vez de virar rejeição em
 produção.
 
@@ -420,18 +466,17 @@ Recusado em `FEVEREIRO_2026`, por não ter equivalente direto:
 |---|---|
 | `documentoAjusteBC(...)`, `deducaoPercentual`/`deducaoValor` (`vAjusteBC`) | eram `vDedRed`/`gReeRepRes`, com outros códigos de tipo |
 | `IbsCbsBuilder.imovel(...)` | estrutura refeita pela NT 009 |
-| bens móveis no IBS/CBS | grupo não existia |
+| bens móveis e condomínios no IBS/CBS | grupos não existiam |
+| destinatário distinto sem grupo IBS/CBS | o `dest` só existia dentro do `IBSCBS` |
 | `IbsCbsBuilder` sem `codigoIndicadorOperacao` | `cIndOp` era obrigatório |
 | `tomadorCpf(cpf, null)` / `tomadorCnpj(cnpj, null)` | `xNome` era obrigatório (o XSD barra) |
 | CNPJ com letras | só dígitos (o XSD barra) |
 
-**O que está e o que não está garantido.** Em 04/11/2026 a receita da Comaho (seção 9) foi gerada em
-`FEVEREIRO_2026`, assinada com o certificado dela e conferida localmente: válida no XSD de
-fevereiro, assinatura íntegra, sem prefixo de namespace. **Não foi enviada à Sefin** — produção
-restrita não aceita esse leiaute e produção emitiria uma nota de verdade. As regras de negócio
-daquela versão também não foram relidas: o `ANEXO_I` em `doc/anexos/` é o de 20/10/2026. O
-cancelamento não muda de um leiaute para o outro. A emissão por decisão judicial
-(`NfseDecisaoJudicialBuilder`) só gera a NT 009.
+**O que está e o que não está garantido.** `FEVEREIRO_2026` foi aceito pela Sefin de produção em
+04/11/2026 (receita da Comaho, seção 9) e é o que o SGA emite desde 03/12. `NT009_DEZEMBRO_2026`
+emitiu, cancelou e chegou ao ADN como `CANCELADA` em produção restrita em 31/12/2026. **Em produção
+pela `/v2` ainda não houve emissão.** O pedido de cancelamento é igual nas duas versões; muda só o
+atributo. A emissão por decisão judicial (`NfseDecisaoJudicialBuilder`) só gera a 1.02.
 
 Não optante do Simples, com alíquota:
 
@@ -517,7 +562,7 @@ chamada**, com o nome do método e o código da regra.
 | `emitidaPeloTomador(motivo)` / `emitidaPeloIntermediario(motivo)` | `tpEmit=2/3` | existem no leiaute; **a Sefin recusa com `E9996`** |
 | `substitui(chave, motivo, descricao)` | `subst` | ver seção 12 |
 | `id()` | — | Id da DPS (45 posições); disponível antes de `build()` |
-| `build()` | — | XML não assinado, leiaute da NT 009 |
+| `build()` | — | XML não assinado no leiaute mais recente (`NT009_DEZEMBRO_2026`, versão 1.02) — em produção prefira `build(configuracao.leiaute(ambiente))` |
 | `build(LeiauteDps)` | — | XML não assinado no leiaute pedido; `FEVEREIRO_2026` é validado contra o XSD de fevereiro (seção 7) |
 
 `finNFSe` (finalidade) é preenchido automaticamente como `0` (NFS-e regular).
@@ -1038,7 +1083,7 @@ Emita uma nova DPS apontando a chave da nota a substituir. A Sefin cancela a ori
 DpsBuilder nova = DpsBuilder.novo()
         /* ... tudo como numa emissão normal, com NOVO número de DPS ... */
         .substitui(chaveOriginal, "99", "Correção do valor do serviço prestado");
-nfse.emitir(new EmissaoRequest(ambiente, nova.build(LeiauteDps.vigente(ambiente, LocalDate.now()))));
+nfse.emitir(new EmissaoRequest(ambiente, nova.build(configuracao.leiaute(ambiente))));
 ```
 
 Motivos: `01` desenquadramento do SN, `02` enquadramento no SN, `03` inclusão retroativa de
@@ -1113,7 +1158,7 @@ NFS-e, **sem rede e sem certificado**, no leiaute da NT 008 v1.02 (Anexo I).
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.1.1</version>
+    <version>1.2.0</version>
 </dependency>
 ```
 
@@ -1301,7 +1346,7 @@ Sefin valida tudo e devolve **todos** os apontamentos de uma vez — corrija tod
 
 | Código | Significado | O que fazer |
 |---|---|---|
-| `E1235` | XML fora do schema da Sefin | leiaute errado para o ambiente — use `build(LeiauteDps.vigente(...))` com a **1.1.1+** (a 1.1.0 errava em produção a partir de 01/12); se persistir, saiu NT nova: atualizar a biblioteca |
+| `E1235` | XML fora do schema da Sefin | leiaute errado para a rota — use `build(configuracao.leiaute(ambiente))` (1.2.0+; a 1.1.0 errava em produção a partir de 01/12); se persistir, saiu release nova: atualizar a biblioteca e escolher o leiaute novo na configuração |
 | `E0084` | CNPJ sem estabelecimento no CNC do município | município não migrou o contribuinte; não é código |
 | `E0120` | IM informada sem dados complementares no CNC | retire `prestadorInscricaoMunicipal` |
 | `E0121`, `E0128`, `E0112` | nome/endereço/NIF do prestador com `tpEmit=1` | o builder já recusa |
@@ -1336,6 +1381,11 @@ Documentos.apenasDigitos(valor);
 ```
 
 Recusa DV errado e todos-os-dígitos-iguais. CNPJ alfanumérico (julho/2026 em diante) é aceito.
+
+**A chave de acesso pode ter letras em dois trechos** (`Documentos.PADRAO_CHAVE_ACESSO`): a
+inscrição federal (posições 10 a 23) e o fim do código numérico (46 a 49). A Sefin já gera chaves
+assim na 1.02 — `…0000011DUZ1`, produção restrita, 31/12/2026. **Guarde a chave como texto, nunca
+como número.** As letras valem `ASCII − 48` no DV, conferido contra essa chave real.
 
 ### Tabelas de domínio (catálogos oficiais embutidos)
 
@@ -1582,7 +1632,7 @@ public class NotaFiscalServicoService {
 
         Nota nota = repo.save(Nota.pendente(dps.id(), numero));   // grava ANTES de enviar
         try {
-            String xml = dps.build(LeiauteDps.vigente(ambiente, LocalDate.now()));
+            String xml = dps.build(configuracao.leiaute(ambiente));   // ConfiguracaoLeiaute injetada
             EmissaoResponse r = nfse.emitir(new EmissaoRequest(ambiente, xml));
             return repo.save(nota.autorizada(r.chaveAcesso(), r.xmlNfse()));
         } catch (NfseException e) {
@@ -1624,7 +1674,7 @@ Antes de emitir:
 - [ ] um dos `semTotalTributos`/`totalTributos*`;
 - [ ] tributação conforme o perfil do emitente (seção 9) — caso fora do perfil, perguntar antes;
 - [ ] competência ≤ hoje em Brasília (`DataHoraFiscal.hoje()`);
-- [ ] leiaute pelo ambiente (`LeiauteDps.vigente`, 1.1.1+) — produção fica no de fevereiro;
+- [ ] leiaute da `ConfiguracaoLeiaute` (1.2.0+), com `nfse.nacional.leiaute-producao` definido;
 - [ ] o convênio (`consultarConvenio`) só explica um `E0084`; não barra — SP responde `0` e emite.
 
 Depois de emitir:
@@ -1657,5 +1707,6 @@ Armadilhas que já custaram tempo:
 | ~30/10/2026 | próximo release da NT 009 em produção restrita (move `indDest`/`dest`) |
 | **01/11/2026** | optantes do Simples de São Paulo passam a emitir obrigatoriamente pelo Emissor Nacional (Resolução CGSN 191/2026) — produção no leiaute de fevereiro: `LeiauteDps.FEVEREIRO_2026` |
 | ~~01/12/2026~~ | **não aconteceu:** produção não trocou de leiaute em `/SefinNacional`. Em 08/12/2026 abriu a rota `/v2` (NT 009 1.02) ao lado da antiga |
-| a anunciar | desligamento da 1.01 em `/SefinNacional` — "será divulgada oportunamente em nova Nota Técnica"; adequação recomendada até 01/01/2027 |
+| a anunciar | desligamento da 1.01 em `/SefinNacional` — "será divulgada oportunamente em nova Nota Técnica"; adequação recomendada até 01/01/2027. Para migrar: `nfse.nacional.leiaute-producao=NT009_DEZEMBRO_2026` |
+| prevista | release 4 da NT 009 (Simples: `cAtvSN`, `regApIBSCBSSN`) — entra no catálogo como leiaute novo |
 

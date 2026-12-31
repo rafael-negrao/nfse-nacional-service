@@ -2,6 +2,7 @@ package br.com.adelfo.nfse.nacional.service.config;
 
 import br.com.adelfo.nfse.nacional.client.CertificadoDigital;
 import br.com.adelfo.nfse.nacional.client.NfseHttpClient;
+import br.com.adelfo.nfse.nacional.service.ConfiguracaoLeiaute;
 import br.com.adelfo.nfse.nacional.service.DataHoraFiscal;
 import br.com.adelfo.nfse.nacional.service.NfseService;
 import br.com.adelfo.nfse.nacional.service.NfseServiceImpl;
@@ -35,11 +36,23 @@ public class NfseAutoConfiguration {
                 Duration.ofMillis(properties.getReadTimeoutMs()));
     }
 
+    /**
+     * Leiaute por ambiente, das propriedades {@code nfse.nacional.leiaute-producao} e
+     * {@code nfse.nacional.leiaute-producao-restrita}. Para escolher em tempo de execução (uma tela
+     * de configuração, por exemplo), exponha o seu próprio {@code @Bean ConfiguracaoLeiaute}.
+     */
+    @Bean
+    @ConditionalOnMissingBean(ConfiguracaoLeiaute.class)
+    public ConfiguracaoLeiaute configuracaoLeiaute(NfseProperties properties) {
+        return ConfiguracaoLeiaute.de(properties.getLeiauteProducao(), properties.getLeiauteProducaoRestrita());
+    }
+
     @Bean
     @ConditionalOnMissingBean(NfseService.class)
-    public NfseService nfseService(CertificadoDigital certificado, NfseHttpClient httpClient, NfseProperties properties) {
+    public NfseService nfseService(CertificadoDigital certificado, NfseHttpClient httpClient,
+                                   NfseProperties properties, ConfiguracaoLeiaute configuracaoLeiaute) {
         DataHoraFiscal.definirAtrasoEmissao(properties.getAtrasoEmissao());
-        return new NfseServiceImpl(certificado, httpClient);
+        return new NfseServiceImpl(certificado, httpClient, configuracaoLeiaute);
     }
 
     /** Consultas de parametrização municipal — outra API, no ADN; ver a Javadoc da interface. */
