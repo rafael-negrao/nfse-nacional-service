@@ -279,7 +279,7 @@ class DpsBuilderTest {
     void semValidacaoDeCatalogo_permiteCodigoNovo() {
         // Escape para quando a Receita publicar códigos que a tabela embutida ainda não tem.
         assertDoesNotThrow(() -> dpsMinima()
-                .servico("999999", "Servico de anexo mais novo")
+                .servico("149901", "Servico de anexo mais novo")
                 .semValidacaoDeCatalogo()
                 .build());
     }

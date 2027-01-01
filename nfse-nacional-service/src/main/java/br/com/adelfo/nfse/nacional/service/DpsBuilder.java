@@ -111,6 +111,9 @@ public final class DpsBuilder {
     private static final String INSCRICAO_CPF = "1";
     private static final String INSCRICAO_CNPJ = "2";
 
+    /** {@code cTribNac} da locação de bens móveis (NT 009 item 2.15) — o único que leva {@code bensMoveis}. */
+    private static final String LOCACAO_BENS_MOVEIS = "990401";
+
     // --- identificação -----------------------------------------------------------------------
     private TipoAmbiente ambiente;
     private String serie;
@@ -554,7 +557,8 @@ public final class DpsBuilder {
 
     /**
      * Código NBS 2.0 do serviço — 9 dígitos, sem pontos. Conferido contra a {@link TabelaNbs};
-     * os níveis intermediários da hierarquia não servem aqui.
+     * os níveis intermediários da hierarquia não servem aqui. Obrigatório com o grupo IBS/CBS
+     * ({@code E0322}).
      */
     public DpsBuilder codigoNbs(String cNBS) {
         this.cNBS = cNBS;
@@ -800,7 +804,8 @@ public final class DpsBuilder {
 
     /**
      * Grupo IBS/CBS da DPS. Opcional no leiaute, e declaratório: os valores apurados são calculados
-     * pela plataforma no nível da NFS-e. Ver {@link IbsCbsBuilder}.
+     * pela plataforma no nível da NFS-e. Ver {@link IbsCbsBuilder}. Exige {@link #codigoNbs(String)}
+     * ({@code E0322}).
      */
     public DpsBuilder ibsCbs(IbsCbsBuilder ibsCbs) {
         this.ibsCbs = ibsCbs;
@@ -901,7 +906,9 @@ public final class DpsBuilder {
     private DpsMontada montar(LeiauteDps leiaute, ConfiguracaoLeiaute configuracao) {
         validarVigencias(configuracao);
         validarIndicadorOperacao(leiaute);
-        String xml = serializar(buildJaxb());
+        TCDPS dps = buildJaxb();
+        validarNbsComIbsCbs();   // depois das regras do buildJaxb, que apontam causas mais específicas
+        String xml = serializar(dps);
         List<AlertaLeiaute> alertas = new ArrayList<>();
         if (leiaute == LeiauteDps.FEVEREIRO_2026) {
             xml = ConversorLeiauteFevereiro2026.converter(xml, configuracao, alertas);
@@ -931,6 +938,18 @@ public final class DpsBuilder {
     }
 
     /**
+     * {@code E0322}, nos Anexos I de fevereiro e da 1.02: com o grupo IBS/CBS, a DPS precisa da NBS.
+     * Foi a primeira recusa da locação de bens móveis em produção restrita (31/12/2026). Fica fora do
+     * {@code buildJaxb} porque a emissão por decisão judicial não a executa ({@code cStat 102}).
+     */
+    private void validarNbsComIbsCbs() {
+        if (ibsCbs != null && cNBS == null) {
+            throw new IllegalStateException("com o grupo IBS/CBS é obrigatório informar a NBS do serviço "
+                    + "(codigoNbs) — E0322");
+        }
+    }
+
+    /**
      * Regras da norma com data ({@link RegraVigencia}), comparadas com a competência. A data vem da
      * configuração; {@code null} volta à da norma — a regra não se desliga.
      */
@@ -942,7 +961,7 @@ public final class DpsBuilder {
         boolean optanteSimples = "2".equals(opSimpNac) || "3".equals(opSimpNac);
         if (optanteSimples && ibsCbs == null && !competencia.isBefore(inicio(regra, configuracao))) {
             throw new IllegalStateException(regra.descricao() + " desde " + inicio(regra, configuracao)
-                    + " (" + regra.fonte() + "); competência " + competencia + ": informe ibsCbs(...)."
+                    + " (" + regra.fonte() + "); competência " + competencia + ": informe ibsCbs(...) e codigoNbs(...)."
                     + " Se a norma for adiada, mude a data em ConfiguracaoLeiaute.inicioVigencia(" + regra + ")");
         }
     }
@@ -1292,8 +1311,14 @@ public final class DpsBuilder {
             throw new IllegalStateException("informe o valor do serviço (valorServico)");
         }
         exigir(tribISSQN, "tributação do ISSQN (issqnTributavel/issqnImunidade/issqnExportacao/issqnNaoIncidencia)");
+        // E0532: o item 99 é "sem a incidência de ISSQN e ICMS" — locação de bens móveis inclusive.
+        if (cTribNac.startsWith("99") && !"4".equals(tribISSQN)) {
+            throw new IllegalStateException("cTribNac " + cTribNac + " é do item 99 (sem incidência de ISSQN): "
+                    + "use issqnNaoIncidencia() — E0532");
+        }
         exigir(tpRetISSQN, "tipo de retenção do ISSQN (issqnNaoRetido/issqnRetidoPelo…)");
         validarAjusteBC();
+        validarBensMoveis();
 
         boolean temTotalTributos = semTotalTributos || pTotTribSN != null
                 || (totTribFed != null && totTribEst != null && totTribMun != null);
@@ -1324,6 +1349,24 @@ public final class DpsBuilder {
         if (prestador.endereco != null) {
             throw new IllegalStateException("não informe o endereço do prestador quando ele é o emitente "
                     + "(prestadorEndereco): a plataforma o tira do cadastro — E0128");
+        }
+    }
+
+    /**
+     * {@code E0963}/{@code E0967}: o grupo {@code bensMoveis} acompanha o {@code cTribNac} 99.04.01 —
+     * obrigatório nele, proibido nos demais. Fica aqui porque o {@link IbsCbsBuilder}, onde os bens
+     * são informados, não conhece o código de serviço.
+     */
+    private void validarBensMoveis() {
+        boolean locacaoDeBemMovel = LOCACAO_BENS_MOVEIS.equals(cTribNac);
+        boolean temBens = ibsCbs != null && ibsCbs.temBensMoveis();
+        if (locacaoDeBemMovel && !temBens) {
+            throw new IllegalStateException("cTribNac 990401 (locação de bens móveis) exige os bens locados: "
+                    + "ibsCbs(IbsCbsBuilder.novo()….bemMovel(new BemMovel(ncm, descricao, quantidade))) — E0963");
+        }
+        if (!locacaoDeBemMovel && temBens) {
+            throw new IllegalStateException("bens móveis só são informados no cTribNac 990401 (locação de bens "
+                    + "móveis); recebido " + cTribNac + " — E0967");
         }
     }
 
