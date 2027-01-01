@@ -24,6 +24,25 @@ class IndicadorOperacaoPorLeiauteTest {
      * biblioteca embute — a lista oficial não foi republicada —, daí o {@code semValidacaoDeCatalogo}.
      */
     private static DpsBuilder locacao(String cIndOp) {
+        return base(cIndOp, new BemMovel("90189099", "Monitor multiparâmetro", 1))
+                .semValidacaoDeCatalogo()
+                .servico("990401", "LOCAÇÃO DE EQUIPAMENTO")
+                .issqnNaoIncidencia();
+    }
+
+    /** Manutenção (14.01.01) — serve para os indicadores que não são de bem móvel. */
+    private static DpsBuilder manutencao(String cIndOp) {
+        return base(cIndOp, null)
+                .servico("140101", "MANUTENÇÃO EM EQUIPAMENTO HOSPITALAR")
+                .issqnTributavel();
+    }
+
+    private static DpsBuilder base(String cIndOp, BemMovel bem) {
+        IbsCbsBuilder ibsCbs = IbsCbsBuilder.novo()
+                .codigoIndicadorOperacao(cIndOp)
+                .destinatarioEhOProprioTomador()
+                .tributacao("000", "000001");
+        if (bem != null) ibsCbs.bemMovel(bem);
         return DpsBuilder.novo()
                 .ambiente(TipoAmbiente.PRODUCAO)
                 .municipioEmissor(MUNICIPIO_SP)
@@ -34,16 +53,11 @@ class IndicadorOperacaoPorLeiauteTest {
                 .semRegimeEspecial()
                 .tomadorCnpj("98765432000198", "Tomador Ltda")
                 .servicoPrestadoNoMunicipio(MUNICIPIO_SP)
-                .semValidacaoDeCatalogo()
-                .servico("990401", "LOCAÇÃO DE EQUIPAMENTO")
+                .codigoNbs("111019000")   // E0322
                 .valorServico(new BigDecimal("100.00"))
-                .issqnTributavel()
                 .issqnNaoRetido()
                 .semTotalTributos()
-                .ibsCbs(IbsCbsBuilder.novo()
-                        .codigoIndicadorOperacao(cIndOp)
-                        .destinatarioEhOProprioTomador()
-                        .tributacao("000", "000001"));
+                .ibsCbs(ibsCbs);
     }
 
     @Test
@@ -67,11 +81,11 @@ class IndicadorOperacaoPorLeiauteTest {
     @Test
     void indicadorQueSaiuNaNt009_recusadoNelaEAceitoEmFevereiro() {
         IllegalStateException e = assertThrows(IllegalStateException.class,
-                () -> locacao("050103").build(LeiauteDps.NT009_DEZEMBRO_2026));
+                () -> manutencao("050103").build(LeiauteDps.NT009_DEZEMBRO_2026));
         assertTrue(e.getMessage().contains("E0901"), e.getMessage());
         assertTrue(e.getMessage().contains(TabelaIndicadoresOperacao.VERSAO_ANEXO), e.getMessage());
 
-        String fevereiro = locacao("050103").build(LeiauteDps.FEVEREIRO_2026);
+        String fevereiro = manutencao("050103").build(LeiauteDps.FEVEREIRO_2026);
         assertTrue(fevereiro.contains("<cIndOp>050103</cIndOp>"), fevereiro);
     }
 

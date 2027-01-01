@@ -2,6 +2,7 @@ package br.com.adelfo.nfse.nacional.service;
 
 import br.com.adelfo.nfse.nacional.schemas.TCEnderImovel;
 import br.com.adelfo.nfse.nacional.schemas.TCInfoRefNFSe;
+import br.com.adelfo.nfse.nacional.schemas.TCRTCInfoBensMoveis;
 import br.com.adelfo.nfse.nacional.schemas.TCRTCInfoDest;
 import br.com.adelfo.nfse.nacional.schemas.TCRTCInfoIBSCBS;
 import br.com.adelfo.nfse.nacional.schemas.TCRTCInfoImovel;
@@ -22,7 +23,7 @@ import java.util.List;
  * <p><b>Este grupo é declaratório, não de cálculo.</b> Os valores apurados de IBS e CBS ficam no
  * nível da NFS-e ({@code NFSe/infNFSe/IBSCBS}), e é a plataforma que os calcula, batendo-os contra
  * a Calculadora oficial — as regras {@code E1530} em diante. Aqui vão indicadores, destinatário,
- * imóvel e a situação/classificação tributária; nenhum valor de imposto.
+ * imóvel, bens móveis locados e a situação/classificação tributária; nenhum valor de imposto.
  *
  * <p>A consequência prática é boa: dá para preencher o grupo sem integrar com a Calculadora.
  *
@@ -60,6 +61,8 @@ public final class IbsCbsBuilder {
     private String cClassTribRegular;
 
     private ImovelIbsCbs imovel;
+
+    private final List<BemMovel> bensMoveis = new ArrayList<>();
 
     private IbsCbsBuilder() {
     }
@@ -183,6 +186,16 @@ public final class IbsCbsBuilder {
         return this;
     }
 
+    /**
+     * Bem móvel objeto de locação — chame uma vez por NCM, até 1000. Só no {@code cTribNac}
+     * {@code 99.04.01}, e nele é obrigatório ({@code E0963}/{@code E0967}); ver {@link BemMovel}.
+     */
+    public IbsCbsBuilder bemMovel(BemMovel bem) {
+        if (bem == null) throw new IllegalArgumentException("bem móvel é obrigatório (bemMovel)");
+        bensMoveis.add(bem);
+        return this;
+    }
+
     // =========================================================================================
 
     TCRTCInfoIBSCBS build() {
@@ -202,9 +215,21 @@ public final class IbsCbsBuilder {
         if (imovel != null) {
             grupo.setImovel(montarImovel());
         }
+        for (BemMovel bem : bensMoveis) {
+            TCRTCInfoBensMoveis item = new TCRTCInfoBensMoveis();
+            item.setCNCMBemMovel(bem.ncm());
+            item.setXNCMBemMovel(bem.descricao());
+            item.setQtdNCMBemMovel(String.valueOf(bem.quantidade()));
+            grupo.getBensMoveis().add(item);
+        }
         grupo.setValores(montarValores());
 
         return grupo;
+    }
+
+    /** {@code true} se algum bem móvel foi informado — o {@link DpsBuilder} confere contra o {@code cTribNac}. */
+    boolean temBensMoveis() {
+        return !bensMoveis.isEmpty();
     }
 
     /** {@code cIndOp} informado, ou {@code null}. */
@@ -338,6 +363,9 @@ public final class IbsCbsBuilder {
         if (nfseReferenciadas.size() > 99) {
             throw new IllegalStateException("no máximo 99 NFS-e referenciadas; informadas: "
                     + nfseReferenciadas.size());
+        }
+        if (bensMoveis.size() > 1000) {
+            throw new IllegalStateException("no máximo 1000 bens móveis; informados: " + bensMoveis.size());
         }
         if (cstRegular != null && cClassTribRegular == null) {
             throw new IllegalStateException(

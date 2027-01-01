@@ -644,6 +644,9 @@ Regras que o builder aplica:
   exigência a `020202` e `020401` (novos no Anexo VII) e a dispensa para subitens 07.02.01–07.19.01;
   nenhuma das duas mudanças está no builder, que não vê o `cTribNac`;
 - `E0910` — o grupo do destinatário só existe quando `indDest = 1`;
+- `E0322` — com o grupo, a NBS (`codigoNbs`) é obrigatória. Conferida no `DpsBuilder.montar`, depois
+  do `buildJaxb`, e não no `NfseDecisaoJudicialBuilder`: o Anexo I marca a regra como não executada
+  com `cStat 102`;
 - `E0905` — `tpOper` 2 ou 3 exige NFS-e referenciada (fornecimento e pagamento em documentos
   distintos); até 99 referências;
 - `E0964` — o grupo de tributação regular só quando a classificação o exigir.
@@ -655,6 +658,16 @@ Subgrupos, em classes próprias porque têm regras densas:
   imobiliárias**, cada uma com **CIB** (8 caracteres: 7 + DV, `E0933`) **ou endereço** — agora só
   nacional — e, na locação, ajustes da BC do IBS/CBS (`E0944`, `E0949`/`E0954`, `E0966`). As regras
   que dependem do `cTribNac` não são verificadas, porque o código vive no `DpsBuilder`.
+- **`BemMovel`** (1.5.0) — o grupo `bensMoveis` da locação de bens móveis (`990401`, NT 009 itens
+  2.7 e 2.15): NCM (8 dígitos), descrição (até 150) e quantidade (1–999, `E0974`), até 1000 itens
+  por `IbsCbsBuilder.bemMovel(...)`. Aqui a regra que depende do `cTribNac` **é** conferida, no
+  `DpsBuilder`: `E0963` exige o grupo no `990401`, `E0967` o proíbe nos demais, e `E0532` exige
+  `issqnNaoIncidencia()` em todo o item 99. `E0973` (NCM inexistente) fica de fora — não há tabela
+  NCM embutida. Em fevereiro o grupo não existe (`CampoSemSuporte.BENS_MOVEIS`), e os `cIndOp`
+  `0101xx` também não: a locação sai só na 1.02. **Validada em produção restrita em 31/12/2026**
+  (`LocacaoBensMoveisIT`, MCamas → Comaho, `…000012R500`, nNFSe 3, emitida e cancelada). A primeira
+  tentativa voltou **`E0322`**: com o grupo IBS/CBS, a DPS precisa de `cNBS` (Anexos I 1.01 e 1.02);
+  com `111019000` passou, e o builder passou a conferir a regra. O NCM `90189099` passou no `E0973`.
 
 **Ajuste de base de cálculo — `DocumentoAjusteBC`, fora do grupo IBS/CBS.** A NT 009 fundiu a
 dedução do ISSQN (`vDedRed`) e o reembolso/repasse/ressarcimento do IBS/CBS (`gReeRepRes`) num só
@@ -886,7 +899,7 @@ Xerces falha de forma intermitente quando o módulo de schemas entra como jar.
 Java 21 e Maven 3.8+ (o Maven local já roda em 21 por padrão).
 
 ```bash
-mvn clean install              # build completo (255 testes), instala em ~/.m2
+mvn clean install              # build completo (262 testes), instala em ~/.m2
 TZ=UTC mvn clean install       # o servidor roda em UTC; rode assim antes de um deploy
 mvn clean install -DskipTests  # só empacota
 mvn clean compile              # regenera o JAXB do nfse-nacional-schemas
@@ -919,6 +932,7 @@ mvn test -pl nfse-nacional-service -DfailIfNoTests=false \
 | `EmitirECancelarNfseIT` | Emitir → imprimir o XML → cancelar, com a DPS espelhando uma NFS-e real |
 | `NfseServicosIT` | Ciclo ordenado: emitir → consultar por chave → consultar por DPS → cancelar |
 | `ComahoEmiteParaMcamasIT` | Receita da Comaho → MCamas, R$ 1,00 (`-Dnfse.prestador=mcamas` inverte): emitir → consultar → cancelar → evento → `CANCELADA` no ADN. Produção restrita é a regressão; **em produção emite nota real** e só roda com `-Dnfse.producao.emitir=sim` |
+| `LocacaoBensMoveisIT` | Só produção restrita. MCamas → Comaho, locação `990401` com `bensMoveis` (NCM `-Dnfse.ncm`, NBS `-Dnfse.nbs`): emitir → consultar → cancelar |
 
 `CertificadoDeTeste` resolve a credencial: usa `-Dnfse.cert.p12`/`-Dnfse.cert.senha` quando
 informados; senão varre `certificado/` (gitignored) e **abre cada candidato** com o `senha.txt`

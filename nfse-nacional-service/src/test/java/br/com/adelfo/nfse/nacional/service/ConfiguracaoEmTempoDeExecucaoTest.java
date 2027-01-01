@@ -58,6 +58,7 @@ class ConfiguracaoEmTempoDeExecucaoTest {
                 .tomadorCnpj("98765432000198", "Tomador Ltda")
                 .servicoPrestadoNoMunicipio(MUNICIPIO_SP)
                 .servico("140101", "MANUTENÇÃO EM EQUIPAMENTO")
+                .codigoNbs("120018200")
                 .valorServico(new BigDecimal("100.00"))
                 .issqnTributavel()
                 .issqnNaoRetido()

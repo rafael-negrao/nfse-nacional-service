@@ -133,14 +133,14 @@ mvn clean install            # 197 testes, ~10 s, sem rede
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-service</artifactId>
-    <version>1.4.0</version>
+    <version>1.5.0</version>
 </dependency>
 
 <!-- só se for gerar o PDF; traz OpenPDF e ZXing -->
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.4.0</version>
+    <version>1.5.0</version>
 </dependency>
 ```
 
@@ -678,7 +678,7 @@ Sem tomador, a nota sai sem tomador identificado (alguns municípios recusam o c
 | `servicoPrestadoNoMunicipio(ibge)` / `servicoPrestadoNoPais(iso)` | local da prestação |
 | `servico(cTribNac, descricao)` | `cTribNac` 6 dígitos, **conferido contra a lista nacional** (338 códigos); descrição livre até 2000 caracteres |
 | `codigoTributacaoMunicipal(cTribMun)` | **3 dígitos** |
-| `codigoNbs(cNBS)` | 9 dígitos, conferido contra a NBS 2.0 (nós de agrupamento são recusados) |
+| `codigoNbs(cNBS)` | 9 dígitos, conferido contra a NBS 2.0 (nós de agrupamento são recusados); **obrigatório com `ibsCbs(...)`** (`E0322`, 1.5.0) |
 | `codigoInterno(codigo)` | código do seu sistema |
 | `documentoReferencia(docRef)`, `informacoesComplementares(texto)` | |
 | `semValidacaoDeCatalogo()` | desliga a conferência do `cTribNac` se a Receita publicar código novo antes de a tabela ser atualizada |
@@ -993,6 +993,8 @@ dps.ibsCbs(IbsCbsBuilder.novo()
 | `destinatarioEhOProprioTomador()` / `destinatarioDistintoDoTomador(Destinatario.porCnpj(cnpj, nome))` | `porCpf`, `porNif` também |
 | `tributacao(cst, cClassTrib)` | obrigatório |
 | `tributacaoRegular(cst, cClassTrib)`, `creditoPresumido(cod)` | só quando a classificação exigir |
+| `imovel(ImovelIbsCbs)` | operações com imóveis |
+| `bemMovel(new BemMovel(ncm, descricao, quantidade))` | bens locados; **obrigatório no `990401` e proibido nos demais** (1.5.0) — uma chamada por NCM, até 1000 |
 
 **O `cIndOp` muda com o leiaute (1.4.0).** Fevereiro (`/SefinNacional`, 1.01) usa o ANEXO_C v1.01;
 a NT 009 (`/v2`, 1.02) usa o **Anexo VII v1.03.00** da pasta RTC, para onde a regra `E0901` do
@@ -1013,7 +1015,53 @@ fevereiro, sugere a `/v2`. Não é configurável como as decisões da seção 7:
 
 **Locação de bem móvel (`990401`) ainda exige `semValidacaoDeCatalogo()`**: o código vem da NT 009
 (§2.15), mas o ANEXO_B — de onde sai a lista de serviços — não foi republicado depois da v1.01.
-| `imovel(ImovelIbsCbs)` | operações com imóveis |
+
+**Locação de bens móveis (1.5.0).** Só sai na NT 009 (`/v2` em produção; produção restrita): o
+grupo `bensMoveis` e os `cIndOp` `0101xx` não existem em fevereiro. Três regras do Anexo I 1.02 que
+o `DpsBuilder` confere antes do envio:
+
+| Código | Regra |
+|---|---|
+| `E0963` / `E0967` | `bensMoveis` é obrigatório no `990401` e proibido nos demais |
+| `E0532` | item 99 é "sem incidência de ISSQN": `issqnNaoIncidencia()` |
+| `E0974` | quantidade de 1 a 999 (`BemMovel` recusa o resto); NCM com 8 dígitos, pontuação removida |
+
+**`E0322` — com o grupo IBS/CBS, a NBS é obrigatória** (Anexos I 1.01 e 1.02), em qualquer serviço,
+não só na locação — inclusive na manutenção do Simples a partir de 2027. Foi a primeira recusa da
+locação em produção restrita; desde a 1.5.0 o `DpsBuilder` a confere em `build`/`montar` (a emissão
+por decisão judicial, que a Sefin não submete a ela, fica de fora). Para
+equipamento hospitalar, `111019000` ("locação de máquinas e equipamentos, sem operador, não
+classificado em subposições anteriores") passou — confirme o código com a contabilidade.
+
+**Validado em produção restrita em 31/12/2026** (`LocacaoBensMoveisIT`): MCamas → Comaho, R$ 1,00,
+NCM `90189099`, `cIndOp 010101`, NBS `111019000` — `cStat 100`, consultada e cancelada. A Sefin
+devolveu `xTribNac` "Locação de Bens Móveis", `tribISSQN 4` e calculou IBS/CBS sobre `vBC 1.00`.
+
+`E0973` (NCM inexistente) **não** é conferido: a biblioteca não embute a tabela NCM. Peça o NCM de
+cada equipamento à contabilidade ou tire-o da nota fiscal de compra.
+
+```java
+DpsBuilder.novo()
+        // … identificação, prestador ME/EPP, tomador …
+        .semValidacaoDeCatalogo()                    // 990401 fora do ANEXO_B v1.01 embutido
+        .servico("990401", "LOCAÇÃO DE MONITOR MULTIPARÂMETRO")
+        .codigoNbs("111019000")                      // E0322: com IBS/CBS a NBS é obrigatória
+        .valorServico(new BigDecimal("1500.00"))
+        .issqnNaoIncidencia()                        // E0532
+        .issqnNaoRetido()
+        .semTotalTributos()
+        .ibsCbs(IbsCbsBuilder.novo()
+                .codigoIndicadorOperacao("010101")   // opcional na 1.02; escolha com a contabilidade
+                .destinatarioEhOProprioTomador()
+                .tributacao("000", "000001")
+                .bemMovel(new BemMovel("9018.90.99", "Monitor multiparâmetro", 2)))
+        .montar(configuracao);                       // leiaute NT009_DEZEMBRO_2026
+```
+
+O ME/EPP no `990401` é dispensado das checagens de convênio e de CNC (`E0016`, `E0037`, `E0038`,
+IM do prestador) — o bloqueio do CNC de São Paulo não alcança esta nota.
+`cAtvSN` e `regApIBSCBSSN`, que a contabilidade costuma informar junto, **ainda não existem em XSD
+publicado** (release 4 da NT 009); mandá-los daria `E1235`.
 
 > **Próxima mudança anunciada:** o release da NT 009 previsto para ~30/10/2026 move
 > `indDest`/`dest` para a raiz da `infDPS`. Quando acontecer, a Sefin volta a responder `E1235`
@@ -1248,7 +1296,7 @@ NFS-e, **sem rede e sem certificado**, no leiaute da NT 008 v1.02 (Anexo I).
 <dependency>
     <groupId>br.com.adelfo.nfse.nacional</groupId>
     <artifactId>nfse-nacional-danfse</artifactId>
-    <version>1.4.0</version>
+    <version>1.5.0</version>
 </dependency>
 ```
 

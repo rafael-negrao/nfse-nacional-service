@@ -37,6 +37,7 @@ class IbsCbsBuilderTest {
                 .semRegimeEspecial()
                 .servicoPrestadoNoMunicipio(MUNICIPIO_SP)
                 .servico("010401", "Elaboracao de programa de computador")
+                .codigoNbs("115029000")   // E0322: obrigatória com o grupo IBS/CBS
                 .valorServico(new BigDecimal("1000.00"))
                 .issqnTributavel()
                 .issqnNaoRetido()
@@ -290,5 +291,18 @@ class IbsCbsBuilderTest {
                 () -> new IbsCbsBuilder.Destinatario("98765432000198", "12345678909", null, "Dois", null, null));
         assertThrows(IllegalArgumentException.class,
                 () -> IbsCbsBuilder.Destinatario.porCnpj("98765432000198", null));
+    }
+
+    @Test
+    void grupoSemNbs_eRecusadoNosDoisLeiautes_E0322() {
+        // Primeira recusa da locação em produção restrita (31/12/2026); a regra está nos Anexos I 1.01 e 1.02.
+        for (LeiauteDps leiaute : List.of(LeiauteDps.NT009_DEZEMBRO_2026, LeiauteDps.FEVEREIRO_2026)) {
+            IllegalStateException e = assertThrows(IllegalStateException.class,
+                    () -> dps().codigoNbs(null).ibsCbs(minimo()).build(leiaute));
+            assertTrue(e.getMessage().contains("E0322"), e.getMessage());
+            assertTrue(e.getMessage().contains("codigoNbs"), e.getMessage());
+        }
+        // Sem o grupo, a NBS segue opcional.
+        assertTrue(dps().codigoNbs(null).build().contains("<cTribNac>010401</cTribNac>"));
     }
 }
